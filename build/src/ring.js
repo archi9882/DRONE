@@ -116,5 +116,16 @@ const RING=(()=>{
   x.font='12px "Noto Sans TC",sans-serif';const w=x.measureText(hint).width+16;x.fillStyle='rgba(3,12,20,.85)';x.fillRect(R.cx-w/2,R.cy+r1+16,w,20);x.fillStyle='#9cc7d6';x.fillText(hint,R.cx,R.cy+r1+26)}
  // 掛進原本每個畫面的 tick／draw（不動 GEST 內部）
  {const t0=GEST.tick,d0=GEST.draw;GEST.tick=function(dt){t0(dt);tick(dt)};GEST.draw=function(){d0();draw()}}
- return{R,MENU,open,close,pick,confirm,tick,draw,setOn,build,make,mine,formation,recall,camTick,opener,armTick}})();
+
+// ---- 鏡頭測試加 5 步（v0.49）：比３叫出、往一個方向移動（選格）、握拳確認、張開取消、起手式蓄力。插在「放下」前面 ----
+{const T=GEST.TSTEPS,th=H=>H.find(isThree);let anc=null,seen=0;
+ const mv=H=>{const h=th(H),now=performance.now();if(!h||now-seen>400){anc=null}seen=now;if(!h)return false;const p=tipOf(h);if(!anc)anc={x:p.x,y:p.y};return Math.hypot(p.x-anc.x,p.y-anc.y)>Math.min(VW,VH)*.1};
+ T.splice(T.length-1,0,
+  {k:'three',n:'比「３」叫出選單',d:'伸出食指、中指、無名指，拇指和小指收起來，手掌朝向鏡頭，保持不動。',ok:H=>!!th(H),need:.6,act:'環形選單：遊戲裡浮出一圈選單（建造、生產、採礦、編隊、回防）'},
+  {k:'aim',n:'比著「３」往一個方向移動',d:'繼續比３，手往上、下、左、右任一方向移動一段（約半個手掌寬）。',ok:mv,need:.3,act:'選格：指尖往哪邊，那一格就亮起來'},
+  {k:'rfist',n:'握拳確認選單',d:'在選單裡握拳（現在只要握拳就算）。',ok:H=>H.some(h=>h.shape==='fist'),act:'確認：執行亮起來的那一格，有 › 的進下一層'},
+  {k:'ropen',n:'張開手掌取消選單',d:'五指全部張開。',ok:H=>H.some(h=>h.shape==='open'),act:'取消：選單關閉'},
+  {k:'opener',n:'起手式：握拳不放',d:'握拳並保持約 1 秒，遊戲裡手上會跑一圈黃色蓄力。',ok:H=>H.some(h=>h.shape==='fist'),need:1,act:'起手式：握拳 0.7 秒後，蜂群自己等收緊再接上收網，你只管手往哪指'})}
+ return{isThree,tipOf,R,MENU,open,close,pick,confirm,tick,draw,setOn,build,make,mine,formation,recall,camTick,opener,armTick}})();
+
 window.RING=RING;
