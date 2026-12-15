@@ -2,7 +2,7 @@
 
 瀏覽器裡的無人機 RTS 原型：指揮蜂群採集、建造、交戰，也能用演算法、積木或程式碼規劃蜂群；有戰役關卡、對電腦 1v1、非同步對戰與回放，以及用手印（鏡頭、觸控或滑鼠鍵盤）施放蜂群戰術的手勢層。
 
-目前版本：**v0.47・雙手分群示範**（`index.html`）
+目前版本：**v0.48・混編與敵我標示**（`index.html`）
 
 ## 在電腦上執行
 
@@ -31,17 +31,18 @@ py -m http.server 8000
 
 | 檔案 | 說明 |
 |---|---|
-| `index.html` | 最新版 v0.47・雙手分群示範 |
+| `index.html` | 最新版 v0.48・混編與敵我標示 |
 | `versions/drone-v041.html` | v0.41・手勢層與組合技 |
 | `versions/drone-v042.html` | v0.42・首頁分類 |
 | `versions/drone-v043.html` | v0.43・首頁遮罩 |
 | `versions/drone-v044.html` | v0.44・接電纜 |
 | `versions/drone-v045.html` | v0.45・光纖機 |
 | `versions/drone-v046.html` | v0.46・鏡頭測試 |
-| `versions/drone-v047.html` | v0.47・雙手分群示範（與 index.html 相同） |
+| `versions/drone-v047.html` | v0.47・雙手分群示範 |
+| `versions/drone-v048.html` | v0.48・混編與敵我標示（與 index.html 相同） |
 | `start.sh` / `start.bat` | 啟動本機伺服器的捷徑 |
 
 ## 相關文件
 - 規劃書（設計文件）：https://claude.ai/artifact/EjwdTnginGBWmvDq88qcK5
 - 手勢原型：https://claude.ai/artifact/AKvgSkUQ7JznCitryZYLpn
-- 線上版 v0.47：https://claude.ai/artifact/7DtahkHtGbXP6MfFp9GT8r
+- 線上版 v0.48：https://claude.ai/artifact/RAUZcDaysrcbfpgy8D7BBe

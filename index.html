@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DRONE 原型 v0.47・雙手分群示範</title>
+<title>DRONE 原型 v0.48・混編與敵我標示</title>
 <meta name="claude:search" content="v0.41 加入手勢層：用手印（鏡頭、觸控或滑鼠鍵盤）施放蜂群戰術，隔空捏住分群指揮，還有組合技。瀏覽器裡的無人機即時戰略遊戲原型：指揮成群無人機採集、建造、交戰，也能用演算法、積木或程式碼規劃蜂群。有戰役關卡、對電腦 1v1、朋友非同步對戰與回放。1v1 地圖由雙方種子隨機產生版面、地形與礦點，選單可預覽與換一張。2D 地圖或 3D 全息畫面，畫面下方是星海式操作台。">
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -205,6 +205,10 @@ body:not(.showq) .q{display:none!important}
 #gTest ol{list-style:none;padding:0;margin:0 0 10px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:13px;color:#86a9b6}#gTest li.cur{color:#fff;font-weight:700}
 #gTest .tbtn{display:flex;gap:8px;flex-wrap:wrap}#gTest button{min-height:36px;padding:4px 12px}#gTest button.pri{background:#39e6ff;color:#021018;border-color:#39e6ff;font-weight:700}
 @media (max-width:700px){#gTest .tb{grid-template-columns:1fr}#gTest canvas{margin:0 auto}#gTest #tStep b{font-size:19px}}
+#iffcv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+@media (max-width:700px){#btnIFF,#btnFS{font-size:0;padding:4px 8px;white-space:nowrap}#btnIFF::after{content:'敵我';font-size:13px}#btnFS::after{content:'⛶';font-size:16px}#btnMenu{white-space:nowrap}#gHud #gComp td button{min-width:20px;padding:0 2px}#gComp td span{min-width:26px}#gHud #gComp td .cv{min-width:40px}}
+#gComp{margin-top:6px}#gComp summary{cursor:pointer;color:#39e6ff;font-weight:700}#gComp table{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px;table-layout:auto}#gComp th{text-align:left;font-weight:400;color:#86a9b6;padding:1px 2px;white-space:nowrap}#gComp td{white-space:nowrap;padding:1px 0;text-align:center}
+#gHud #gComp td button{min-height:24px;min-width:22px;padding:0 3px;font-size:12px;flex:none}#gComp td span{display:inline-block;min-width:30px;text-align:center}#gHud #gComp td .cv{min-width:44px;padding:0 2px}#gHud #gComp .row button{font-size:12px;padding:2px 6px}#gComp p{margin:4px 0 0;font-size:11px;color:#86a9b6}
 #gHud{position:absolute;left:10px;top:10px;z-index:6;width:270px;max-height:calc(100% - 20px);overflow:auto;background:rgba(3,12,20,.92);border:1px solid rgba(57,230,255,.45);border-radius:10px;padding:8px 10px;color:#dcf5ff;font:13px/1.45 "Noto Sans TC",sans-serif}
 #gHud .gh{display:flex;gap:6px;align-items:center}#gHud .gh b{font:700 15px "Chakra Petch","Noto Sans TC",sans-serif;color:#39e6ff}#gHud .gh span{color:#86a9b6;font-size:12px;margin-right:auto}
 #gHud .row{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}#gHud button{min-height:32px;padding:3px 9px;font-size:13px}#gHud .row button{flex:1 1 auto}
@@ -244,7 +248,7 @@ body:not(.showq) .q{display:none!important}
 </head><body>
 <div id="app">
 <header>
-  <div class="brand">DRONE<small>原型 v0.47</small></div><i class="q" data-n="16"></i>
+  <div class="brand">DRONE<small>原型 v0.48</small></div><i class="q" data-n="16"></i>
   <div class="res">
     <span>合金 <b id="rA">0</b></span>
     <span>能源 <b id="rE">0</b> <span id="rE2"></span></span><i class="q" data-n="3"></i>
@@ -256,7 +260,7 @@ body:not(.showq) .q{display:none!important}
   <div class="fac" id="fac" role="group" aria-label="造型"><span>造型</span><button data-f="drone">無人機</button><button data-f="hive">蜂群</button><button data-f="crys">晶體</button><button data-f="fant">幻獸</button><button data-f="cyber">賽博</button><i class="q" data-n="17"></i></div>
   <div class="spd">
     <button data-s="0" title="暫停 (空白鍵)">❚❚</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="4">4×</button>
-    <button id="btnMenu" title="回到關卡選單">選單</button><button id="btnQ" title="顯示要討論的地方 (Q)">討論點 <span id="qn"></span></button>
+    <button id="btnIFF" title="敵機頭上紅色 ▼、敵群紅圈；我方攻擊機群青色圈">敵我標示</button><button id="btnFS" title="全螢幕 (Alt+Enter)">全螢幕</button><button id="btnMenu" title="回到關卡選單">選單</button><button id="btnQ" title="顯示要討論的地方 (Q)">討論點 <span id="qn"></span></button>
   </div>
 </header>
 <main>
@@ -295,7 +299,7 @@ body:not(.showq) .q{display:none!important}
 </div>
 <div id="menu" class="show"><div class="mFx" aria-hidden="true"></div><div class="wrap">
   <button id="btnResume" hidden style="float:right;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid #39e6ff;background:rgba(10,40,52,.9);color:#cff6ff;font:600 14px 'Noto Sans TC',sans-serif;cursor:pointer">回到遊戲（Esc）</button>
-  <h1>DRONE</h1><p class="tag">原型 v0.47</p><details class="vlog"><summary>版本更新紀錄</summary><p>原型 v0.47・雙手分群示範：鏡頭測試裡的小蜂群改成照「現在比的手印」動，不再只演目前那一步。一隻手時整群跟那隻手；兩隻手時左手管 A 群、右手管 B 群，各自照自己的手印（例如左手比 V＝A 群圍住左邊的紅點，右手握拳＝B 群收成一團），和遊戲裡兩手分群的規則一樣；手放下就照最後的手印繼續。模擬結果與 v0.46 相同。</p><p>原型 v0.46・鏡頭測試：第一次開鏡頭會自動跳出「鏡頭測試」，之後可以從首頁「手勢對戰」或手勢面板的「鏡頭測試」再開。照順序做 8 步：舉手、食指指向、握拳、張開手掌、比 V、捏合、兩手、放下；每個手勢保持約 0.85 秒算通過，左邊有鏡頭畫面和手部骨架、即時顯示認到的手形，下面的小蜂群照遊戲裡對應的行為動（前進、收攏、散開、圍獵、抓住、分群、交給蜂群）。9 秒認不到會給調整建議，也可以跳過；結束時列出通過幾項。對戰中打開會先暫停，關掉再繼續。模擬結果與 v0.45 相同。</p><p>原型 v0.45・光纖機：v0.44 的「接電纜」拿掉，改做光纖機的「接光纖」。選到光纖機時指令卡多一格「接光纖」：再點自己的中繼塔、充電站、卸貨站或指揮中心，光纖機飛過去把線接上（停 1.2 秒、每架 5 合金），線軸起點改成那裡，接好照原本的任務繼續；中繼塔因此變成光纖的前進接點，可以一站一站推進。線已經斷的機收不到命令，要先回充電站換線軸。光纖線拉過樹林會被勾斷（線上一半以上在樹林、又在飛的時候，每 0.5 秒約 2% 機率）。手勢對戰的我方演算法會先湊 6 架光纖攻擊機（不怕干擾區），手勢層裡捏住自己的建築拖到一群上放開＝那群的光纖機去接線。演算法：w.splice(機, 建築)。有光纖機穿過樹林的局，模擬結果與 v0.43 不同。</p><p>原型 v0.43・首頁遮罩：首頁背後加一層半透明遮罩，遊戲畫面變暗、變模糊；遮罩上有慢慢轉的雷達掃描、往前飄的網格和閃爍的光點。系統設定「減少動態效果」時只留靜態遮罩。遊戲本身和 v0.42 相同。</p><p>原型 v0.42・首頁分類：首頁改成左邊一欄功能分類（手勢對戰、教學與關卡、對戰 NPC、朋友對戰、沙盒、回放、設定），右邊只顯示選到的那一類；會記住上次選的分類。挑戰模式、造型與更新紀錄收進「設定」。遊戲規則與模擬和 v0.41 相同。</p><p>原型 v0.41・手勢層與組合技：選單多了「1v1・手勢」：對普通 NPC，我方演算法只管採集、建設與生產攻擊機，攻擊機自動分成 A、B 兩群交給手勢。手印施放群體戰術（指向＝前進、握拳＝收攏、張掌＝散開、比 V＝圍獵），走的是和 w.tactic 相同的任務指令；按住手印移動＝持續引導，手放下＝照最後戰術繼續。遠端觸控分群：鏡頭捏合在群上、觸控按在群上、滑鼠左鍵按在群上，就抓住那一群並可拖曳。第一批組合技：握拳→比 V＝收網（兩翼包抄）、比 V→握拳＝絞殺（四面貼上）；沒有冷卻，前置條件看蜂群當下的陣形與收到命令的比例，命令照訊號跳數延遲送達。新戰術「收攏」「收網」也能在演算法裡用。沒有鏡頭時用滑鼠鍵盤或觸控。</p><p>原型 v0.40・失聯處理與編隊：準則「失聯＝返航找訊號」改成：正在攻擊、守衛、巡邏或執行戰術的機，失聯後先照最後的命令再打 20 秒，之後才返航；返航改飛向最近的訊號節點，不再一路飛回指揮中心（以前攻擊機一飛出訊號網就折返，打不到網外的敵人）。模擬結果與 v0.39 不同。編隊：選取後按 Ctrl 或 Alt＋數字存成編隊（瀏覽器若攔下 Ctrl＋數字就用 Alt），Shift＋數字加入，按數字叫出、連按兩下鏡頭跳過去；畫面下方有編隊列，可點選，也可按「＋編隊」存（手機用）。手機頂列改成兩行，3D 鏡頭按鈕一行。</p><p>原型 v0.39・瞄準式命令：選取無人機後，指令卡多了「移動」（Q）、「攻擊」（A）、「巡邏」（W）。先按命令，再用左鍵點地圖：移動＝不理會敵機直接飛過去；攻擊＝點敵機或建築就攻擊它，點空地就飛過去、沿路遇敵就打；巡邏＝在目前位置和點的地方來回，按住 Shift 可多點幾個巡邏點。按住 Shift 下移動或攻擊，命令會保留，可以連續下。右鍵或 Esc 取消。2D 模式下操作台的小地圖也會畫出來，可以點或拖曳移動鏡頭。</p><p>原型 v0.38・效能與中央中繼：大規模交戰的模擬變快（附近單位改用 25 格細網格查找；每架機只搜一次附近敵機，各武器共用；威脅反應每 0.1 秒重找一次），每邊 300 架交戰時最慢的一秒約少四成；大戰後的殘骸改畫在快取圖層。隨機版面多一項檢查：雙方都能從開局訊號網邊緣蓋一座中繼塔就看到地圖中央。模擬結果與舊版不同，舊回放與舊挑戰碼要用舊版看。</p><p>原型 v0.37・指令卡快捷鍵：下方 5×3 指令卡的每一格對應鍵盤同一個位置（第一排 Q W E R T、第二排 A S D F G、第三排 Z X C V B），按鈕左上角標出按鍵；Shift＋生產鍵一次 5 架。鏡頭改用方向鍵移動，3D 旋轉改到 , . 鍵、俯角 /、視角切換 ;、畫面切換 Y。「更多」可切回經典按鍵（WASD 移動鏡頭）。</p><p>原型 v0.36・隨機地圖版面：1v1 對戰每局由雙方種子產生整張地圖的版面（出生方位、建築擺放、地形起伏、河與樹林、干擾源、側翼礦點），還有地圖名稱與預覽；選「經典」就是原本的固定版面。</p><p>v0.35 星海式操作台：畫面下方分成小地圖、資訊區、5×3 指令卡；沒選取時是指揮中心（生產與各功能），選取無人機時換成單位指令，多選顯示單位圖示格。</p><p>v0.34 底部指令列：控制面板改成遊戲下方一條分頁（生產／建造／單位／演算法／更多），一次只展開一類，點目前分頁或 ▾ 可收起讓畫面全滿；討論點標記平常隱藏，按 Q 才顯示。</p><p>v0.33 固定翼、投彈與整局組合：新機身固定翼（快、省電、不能懸停）、新酬載投彈架；型錄多了重型轟炸機、遠程自殺機、固定翼測繪機與中繼機；演算法編輯器可選開場／中期／後期自動切換的整局組合。</p><p>v0.32 固定機種型錄：生產列改成固定機種（採集機、重型採集機…自殺機、光纖自殺機、誘餌機），勾「進階：自由組裝」才自己配機身＋導控＋酬載。</p><p>v0.31 三種互動的演算法：演算法編輯器分成探索／資源／對戰三格，各自挑經典或仿生演算法（新增人工蜂群派工）。</p><p>v0.30 機體組合：每架機＝機身＋導控＋酬載。新機身「重型多旋翼」、新導控「光纖」（不怕干擾、線長有限）、新酬載「自殺彈頭」「誘餌」；遠處的敵機要靠近才認得出機種。</p><p>v0.33：固定翼機身（速度 ×1.35、耗電 ×0.6、電池 ×1.4；不能懸停，到點繞圈盤旋，轉彎有上限；下滑時換回七成位能；不能採礦、噴灑、回收）；投彈架（每個 3 顆，在地面目標正上方投、炸彈受重力與風、只炸地面與建築，用完回充電站補）。型錄新增重型轟炸機、遠程自殺機、固定翼測繪機、固定翼中繼機。A 模組多了「攻擊機編成」（標準／自殺群／消耗蜂群／轟炸／遠程打擊）和「整局組合」：穩健經濟、仿生蜂群、快攻消耗、空中打擊，開場／中期／後期依時間自動換一套設定。修正：地形加強後回充估算只算兩端高度差，機常在回程沒電墜毀，改成沿路累計爬升並考慮逆風。</p><p>v0.32：生產列預設是固定機種型錄（14 種，每種是一組定好的機身＋導控＋酬載，滑鼠停在按鈕上看組合）；勾「進階：自由組裝」才出現機身、導控、配件選單（設定會記住）。</p><p>v0.31：演算法編輯器的 A 模組分成「① 探索／② 資源／③ 對戰」三格，每格各選一種演算法，選單標出經典或仿生；資源派工多了仿生的「人工蜂群」（按成本機率式分工、一成機隨機偵察）；對戰多了「集火分配」可以和資源派工分開選。</p><p>v0.30：機體改成三段組合。生產列多了「機身」（輕型多旋翼＝舊版／重型多旋翼：慢、耐打、電池大，載貨與噴灑 ×1.5、中繼範圍 ×1.2）和「導控」（無線電／光纖：不受干擾與地形，但線長 520，拉到底就斷，回充電站換線軸）。攻擊機多兩種預設：自殺（兩顆自殺彈頭，近炸引信，撞上就和目標同歸於盡、不留殘骸）、誘餌（便宜，中遠距離看起來就是突擊機，騙對方開火與分配）。辨識距離：遠處只知道有一架機（地圖上是「?」菱形），要進到感測範圍 55% 以內才認得出機種；演算法看到的 w.enemies() 也一樣（t＝'?'）。演算法：w.keep／w.produce 第 4 個參數可指定 {frame, ctl}；w.drones 多了 frame、ctl、fiberCut、kami、decoy。</p><p>v0.29：單位形狀統一（採集方、噴灑圓、中繼菱形、回收環、攻擊三角、測繪十字），地圖上的戰術符號、全息光點、生產鈕、側欄與地圖圖例都一樣；地圖右上「圖例」（L 鍵）列出單位、資源、建築；滑鼠停在單位上顯示名稱、編號、電量。建造區多了「拆除」：點自己的建築拆掉，返還 80% 合金（指揮中心不能拆；演算法可用 w.demolish(id)）。遊戲中打開選單會暫停，按 Esc 或「回到遊戲」繼續。小地圖只在鏡頭看不到大半張地圖時出現。全息畫面加入光河：機群飛過的路線在地面亮起，大群走同一條路就匯成一條河（我方青、對手紅）。</p><p>v0.28：全息光點依機種改形狀（採集圓、噴灑方、中繼菱形、攻擊三角、回收環、測繪十字），選取時拉遠也展開體素模型；左下全息小地圖（點一下移動鏡頭）；失聯、遇敵、建築受攻擊、殘骸被撿會在地圖和小地圖上發出擴散環；戰術群畫出範圍圈與數據鏈連線，斷鏈的部分標紅；選取單機時地圖右側多一張肖像卡（電量環、血量環、配件槽、高度刻度）。仿生：A 模組「中繼網（黏菌）」用 Physarum 模型長出管網並沿管子自動蓋中繼塔（Alg.slime）；新戰術「蜂群共識」（同一條數據鏈上票數過門檻才出擊）；試跑面板「自動調參（差分演化）」。</p><p>v0.27：地形起伏約加倍並加上細山脊（1v1 地圖在生成時就加，公平檢查照新地形算）；中繼放哪、飛多高、要不要繞路都變成真的取捨。準則多一列「路線」：直飛（翻山，預設）／省電繞路（自己用 A* 規劃航道，選取時虛線顯示；回充判斷照實際航道估算）。演算法可用 w.doc(機, 'route', 'detour')。</p><p>v0.26：群體戰術的隊友只有在「都連著訊號網」或「彼此在無線電範圍 220 內、不在干擾區、視線通」時才分享看到的敵機（可以一架接一架轉傳），干擾與打掉中繼會切斷群體視野；全息畫面選取的機（或鏡頭拉近時）標出飛行高度公尺數；觸控裝置的下拉選單高度改為 44px。</p><p>v0.25：只改畫面層（規則與回放雜湊和 v0.24 完全相同）——發光曳光彈、命中閃白、擊落時碎成粒子並墜地成殘骸、殘骸餘燼、建築爆炸與鏡頭震動；採集光束與進度圈、礦點越採越小、+10 入帳飄字、噴灑霧被風吹偏、充電光環與能量流、排隊繞圈、建造時全息線框由下往上成形；聲音全部即時合成（旋翼低鳴隨機群數量變厚、下令確認音、射擊與爆炸、失聯無線電雜訊）。畫面下方的測試列可切換「改版前／後」（F 鍵）並重開固定場景比較。（v0.24＝）高度戰術：每架機有自己的飛行高度（高處視野遠、射程與傷害加成、風大、爬升耗電；攻擊機新增「高空壓制」戰術與戰鬥高度設定）。上一版 v0.23・全息與仿生：整個畫面改成全息戰術風（B 鍵或「畫面」切回體素）；演算法多了 9 種仿生搜尋（Alg.search）與 A*／蟻群航道（Alg.route）；攻擊機可以用群聚、灰狼圍獵、魚群閃避三種群體戰術（w.tactic）。（v0.22＝）情報戰：殘骸會透露對手的程式版本、準則、出擊規模等線索，累積成「對手輪廓」（w.profile()），自我修正會照它調整出擊門檻；攻擊機可以設「墜毀清除資料」反制。（v0.21＝）回收選項：A 模組多了「回收殘骸：自己的＋敵方／只撿自己的」，B 的回收指派積木也能選。（v0.20＝）回收敵方殘骸：演算法的回收機也會去撿探索過的敵方殘骸，帶回基地拆成合金並取得情報。（v0.19＝）編隊：B 積木多了「編隊」節點、A 模組多了「自動編隊」，行為樹的小隊領隊腦真的會動；座艙視角與除錯地圖會標出單機腦目前走到的行為樹節點。（v0.18＝）B 積木分頁多了「行為樹」編輯器，可以給單機腦與小隊領隊腦（選擇／序列／否定＋條件與動作），A 模組可選預設單機腦；朋友對戰可勾「通訊限制」；撿到敵方殘骸能看到它最後收過的訊息與單機腦狀態。之前的內容：第 4～9 關全部可以玩；B 積木是拖拉節點圖；發電站要蓋在能源點、用電纜接回基地（電纜會被打斷）；陣雨縮小視野、強風吹落低電量的機；作物送回可換能源。對戰有運算預算，H 鍵開除錯畫面，可選挑戰模式（完全不能手動）</p></details>
+  <h1>DRONE</h1><p class="tag">原型 v0.48</p><details class="vlog"><summary>版本更新紀錄</summary><p>原型 v0.48・混編與敵我標示：(1) 右上多了「全螢幕」按鈕（也可以按 Alt+Enter）；claude.ai 裡的頁面會擋，要用本機檔案開。(2) 敵我標示：看得到的敵機頭上有紅色 ▼，三架以上靠在一起的敵機畫紅色虛線圈並標「敵群 ×n」；我方攻擊機（本身也是紅色）外面多一圈青色細環；沒開手勢層時，我方攻擊機群畫青色圈標「我方 ×n」。右上「敵我標示」可以關。(3) 混編遠征隊：手勢面板多了「編隊」，A、B 兩群各有一份配方，六種機都能編（攻擊機可以「均分」或固定數量），也能把框選的機直接編進 A 或 B，或套用「突擊／遠征／前進採礦」配方。攻擊機照手印打；隨行機各做各的事：中繼機在指揮中心到主體之間排成鏈（手印延遲變短）、測繪機飛在主體前面開視野、回收機撿主體附近的殘骸、採集機挖主體附近的礦、有干擾能力的機遇敵就在主體上干擾。缺的機要自己生產，配方只從還沒編隊的機裡挑。手勢對戰的經濟演算法沒有改。隨行機的命令跟手印一樣走正常的指令佇列，重播照樣重現。</p><p>原型 v0.47・雙手分群示範：鏡頭測試裡的小蜂群改成照「現在比的手印」動，不再只演目前那一步。一隻手時整群跟那隻手；兩隻手時左手管 A 群、右手管 B 群，各自照自己的手印（例如左手比 V＝A 群圍住左邊的紅點，右手握拳＝B 群收成一團），和遊戲裡兩手分群的規則一樣；手放下就照最後的手印繼續。模擬結果與 v0.46 相同。</p><p>原型 v0.46・鏡頭測試：第一次開鏡頭會自動跳出「鏡頭測試」，之後可以從首頁「手勢對戰」或手勢面板的「鏡頭測試」再開。照順序做 8 步：舉手、食指指向、握拳、張開手掌、比 V、捏合、兩手、放下；每個手勢保持約 0.85 秒算通過，左邊有鏡頭畫面和手部骨架、即時顯示認到的手形，下面的小蜂群照遊戲裡對應的行為動（前進、收攏、散開、圍獵、抓住、分群、交給蜂群）。9 秒認不到會給調整建議，也可以跳過；結束時列出通過幾項。對戰中打開會先暫停，關掉再繼續。模擬結果與 v0.45 相同。</p><p>原型 v0.45・光纖機：v0.44 的「接電纜」拿掉，改做光纖機的「接光纖」。選到光纖機時指令卡多一格「接光纖」：再點自己的中繼塔、充電站、卸貨站或指揮中心，光纖機飛過去把線接上（停 1.2 秒、每架 5 合金），線軸起點改成那裡，接好照原本的任務繼續；中繼塔因此變成光纖的前進接點，可以一站一站推進。線已經斷的機收不到命令，要先回充電站換線軸。光纖線拉過樹林會被勾斷（線上一半以上在樹林、又在飛的時候，每 0.5 秒約 2% 機率）。手勢對戰的我方演算法會先湊 6 架光纖攻擊機（不怕干擾區），手勢層裡捏住自己的建築拖到一群上放開＝那群的光纖機去接線。演算法：w.splice(機, 建築)。有光纖機穿過樹林的局，模擬結果與 v0.43 不同。</p><p>原型 v0.43・首頁遮罩：首頁背後加一層半透明遮罩，遊戲畫面變暗、變模糊；遮罩上有慢慢轉的雷達掃描、往前飄的網格和閃爍的光點。系統設定「減少動態效果」時只留靜態遮罩。遊戲本身和 v0.42 相同。</p><p>原型 v0.42・首頁分類：首頁改成左邊一欄功能分類（手勢對戰、教學與關卡、對戰 NPC、朋友對戰、沙盒、回放、設定），右邊只顯示選到的那一類；會記住上次選的分類。挑戰模式、造型與更新紀錄收進「設定」。遊戲規則與模擬和 v0.41 相同。</p><p>原型 v0.41・手勢層與組合技：選單多了「1v1・手勢」：對普通 NPC，我方演算法只管採集、建設與生產攻擊機，攻擊機自動分成 A、B 兩群交給手勢。手印施放群體戰術（指向＝前進、握拳＝收攏、張掌＝散開、比 V＝圍獵），走的是和 w.tactic 相同的任務指令；按住手印移動＝持續引導，手放下＝照最後戰術繼續。遠端觸控分群：鏡頭捏合在群上、觸控按在群上、滑鼠左鍵按在群上，就抓住那一群並可拖曳。第一批組合技：握拳→比 V＝收網（兩翼包抄）、比 V→握拳＝絞殺（四面貼上）；沒有冷卻，前置條件看蜂群當下的陣形與收到命令的比例，命令照訊號跳數延遲送達。新戰術「收攏」「收網」也能在演算法裡用。沒有鏡頭時用滑鼠鍵盤或觸控。</p><p>原型 v0.40・失聯處理與編隊：準則「失聯＝返航找訊號」改成：正在攻擊、守衛、巡邏或執行戰術的機，失聯後先照最後的命令再打 20 秒，之後才返航；返航改飛向最近的訊號節點，不再一路飛回指揮中心（以前攻擊機一飛出訊號網就折返，打不到網外的敵人）。模擬結果與 v0.39 不同。編隊：選取後按 Ctrl 或 Alt＋數字存成編隊（瀏覽器若攔下 Ctrl＋數字就用 Alt），Shift＋數字加入，按數字叫出、連按兩下鏡頭跳過去；畫面下方有編隊列，可點選，也可按「＋編隊」存（手機用）。手機頂列改成兩行，3D 鏡頭按鈕一行。</p><p>原型 v0.39・瞄準式命令：選取無人機後，指令卡多了「移動」（Q）、「攻擊」（A）、「巡邏」（W）。先按命令，再用左鍵點地圖：移動＝不理會敵機直接飛過去；攻擊＝點敵機或建築就攻擊它，點空地就飛過去、沿路遇敵就打；巡邏＝在目前位置和點的地方來回，按住 Shift 可多點幾個巡邏點。按住 Shift 下移動或攻擊，命令會保留，可以連續下。右鍵或 Esc 取消。2D 模式下操作台的小地圖也會畫出來，可以點或拖曳移動鏡頭。</p><p>原型 v0.38・效能與中央中繼：大規模交戰的模擬變快（附近單位改用 25 格細網格查找；每架機只搜一次附近敵機，各武器共用；威脅反應每 0.1 秒重找一次），每邊 300 架交戰時最慢的一秒約少四成；大戰後的殘骸改畫在快取圖層。隨機版面多一項檢查：雙方都能從開局訊號網邊緣蓋一座中繼塔就看到地圖中央。模擬結果與舊版不同，舊回放與舊挑戰碼要用舊版看。</p><p>原型 v0.37・指令卡快捷鍵：下方 5×3 指令卡的每一格對應鍵盤同一個位置（第一排 Q W E R T、第二排 A S D F G、第三排 Z X C V B），按鈕左上角標出按鍵；Shift＋生產鍵一次 5 架。鏡頭改用方向鍵移動，3D 旋轉改到 , . 鍵、俯角 /、視角切換 ;、畫面切換 Y。「更多」可切回經典按鍵（WASD 移動鏡頭）。</p><p>原型 v0.36・隨機地圖版面：1v1 對戰每局由雙方種子產生整張地圖的版面（出生方位、建築擺放、地形起伏、河與樹林、干擾源、側翼礦點），還有地圖名稱與預覽；選「經典」就是原本的固定版面。</p><p>v0.35 星海式操作台：畫面下方分成小地圖、資訊區、5×3 指令卡；沒選取時是指揮中心（生產與各功能），選取無人機時換成單位指令，多選顯示單位圖示格。</p><p>v0.34 底部指令列：控制面板改成遊戲下方一條分頁（生產／建造／單位／演算法／更多），一次只展開一類，點目前分頁或 ▾ 可收起讓畫面全滿；討論點標記平常隱藏，按 Q 才顯示。</p><p>v0.33 固定翼、投彈與整局組合：新機身固定翼（快、省電、不能懸停）、新酬載投彈架；型錄多了重型轟炸機、遠程自殺機、固定翼測繪機與中繼機；演算法編輯器可選開場／中期／後期自動切換的整局組合。</p><p>v0.32 固定機種型錄：生產列改成固定機種（採集機、重型採集機…自殺機、光纖自殺機、誘餌機），勾「進階：自由組裝」才自己配機身＋導控＋酬載。</p><p>v0.31 三種互動的演算法：演算法編輯器分成探索／資源／對戰三格，各自挑經典或仿生演算法（新增人工蜂群派工）。</p><p>v0.30 機體組合：每架機＝機身＋導控＋酬載。新機身「重型多旋翼」、新導控「光纖」（不怕干擾、線長有限）、新酬載「自殺彈頭」「誘餌」；遠處的敵機要靠近才認得出機種。</p><p>v0.33：固定翼機身（速度 ×1.35、耗電 ×0.6、電池 ×1.4；不能懸停，到點繞圈盤旋，轉彎有上限；下滑時換回七成位能；不能採礦、噴灑、回收）；投彈架（每個 3 顆，在地面目標正上方投、炸彈受重力與風、只炸地面與建築，用完回充電站補）。型錄新增重型轟炸機、遠程自殺機、固定翼測繪機、固定翼中繼機。A 模組多了「攻擊機編成」（標準／自殺群／消耗蜂群／轟炸／遠程打擊）和「整局組合」：穩健經濟、仿生蜂群、快攻消耗、空中打擊，開場／中期／後期依時間自動換一套設定。修正：地形加強後回充估算只算兩端高度差，機常在回程沒電墜毀，改成沿路累計爬升並考慮逆風。</p><p>v0.32：生產列預設是固定機種型錄（14 種，每種是一組定好的機身＋導控＋酬載，滑鼠停在按鈕上看組合）；勾「進階：自由組裝」才出現機身、導控、配件選單（設定會記住）。</p><p>v0.31：演算法編輯器的 A 模組分成「① 探索／② 資源／③ 對戰」三格，每格各選一種演算法，選單標出經典或仿生；資源派工多了仿生的「人工蜂群」（按成本機率式分工、一成機隨機偵察）；對戰多了「集火分配」可以和資源派工分開選。</p><p>v0.30：機體改成三段組合。生產列多了「機身」（輕型多旋翼＝舊版／重型多旋翼：慢、耐打、電池大，載貨與噴灑 ×1.5、中繼範圍 ×1.2）和「導控」（無線電／光纖：不受干擾與地形，但線長 520，拉到底就斷，回充電站換線軸）。攻擊機多兩種預設：自殺（兩顆自殺彈頭，近炸引信，撞上就和目標同歸於盡、不留殘骸）、誘餌（便宜，中遠距離看起來就是突擊機，騙對方開火與分配）。辨識距離：遠處只知道有一架機（地圖上是「?」菱形），要進到感測範圍 55% 以內才認得出機種；演算法看到的 w.enemies() 也一樣（t＝'?'）。演算法：w.keep／w.produce 第 4 個參數可指定 {frame, ctl}；w.drones 多了 frame、ctl、fiberCut、kami、decoy。</p><p>v0.29：單位形狀統一（採集方、噴灑圓、中繼菱形、回收環、攻擊三角、測繪十字），地圖上的戰術符號、全息光點、生產鈕、側欄與地圖圖例都一樣；地圖右上「圖例」（L 鍵）列出單位、資源、建築；滑鼠停在單位上顯示名稱、編號、電量。建造區多了「拆除」：點自己的建築拆掉，返還 80% 合金（指揮中心不能拆；演算法可用 w.demolish(id)）。遊戲中打開選單會暫停，按 Esc 或「回到遊戲」繼續。小地圖只在鏡頭看不到大半張地圖時出現。全息畫面加入光河：機群飛過的路線在地面亮起，大群走同一條路就匯成一條河（我方青、對手紅）。</p><p>v0.28：全息光點依機種改形狀（採集圓、噴灑方、中繼菱形、攻擊三角、回收環、測繪十字），選取時拉遠也展開體素模型；左下全息小地圖（點一下移動鏡頭）；失聯、遇敵、建築受攻擊、殘骸被撿會在地圖和小地圖上發出擴散環；戰術群畫出範圍圈與數據鏈連線，斷鏈的部分標紅；選取單機時地圖右側多一張肖像卡（電量環、血量環、配件槽、高度刻度）。仿生：A 模組「中繼網（黏菌）」用 Physarum 模型長出管網並沿管子自動蓋中繼塔（Alg.slime）；新戰術「蜂群共識」（同一條數據鏈上票數過門檻才出擊）；試跑面板「自動調參（差分演化）」。</p><p>v0.27：地形起伏約加倍並加上細山脊（1v1 地圖在生成時就加，公平檢查照新地形算）；中繼放哪、飛多高、要不要繞路都變成真的取捨。準則多一列「路線」：直飛（翻山，預設）／省電繞路（自己用 A* 規劃航道，選取時虛線顯示；回充判斷照實際航道估算）。演算法可用 w.doc(機, 'route', 'detour')。</p><p>v0.26：群體戰術的隊友只有在「都連著訊號網」或「彼此在無線電範圍 220 內、不在干擾區、視線通」時才分享看到的敵機（可以一架接一架轉傳），干擾與打掉中繼會切斷群體視野；全息畫面選取的機（或鏡頭拉近時）標出飛行高度公尺數；觸控裝置的下拉選單高度改為 44px。</p><p>v0.25：只改畫面層（規則與回放雜湊和 v0.24 完全相同）——發光曳光彈、命中閃白、擊落時碎成粒子並墜地成殘骸、殘骸餘燼、建築爆炸與鏡頭震動；採集光束與進度圈、礦點越採越小、+10 入帳飄字、噴灑霧被風吹偏、充電光環與能量流、排隊繞圈、建造時全息線框由下往上成形；聲音全部即時合成（旋翼低鳴隨機群數量變厚、下令確認音、射擊與爆炸、失聯無線電雜訊）。畫面下方的測試列可切換「改版前／後」（F 鍵）並重開固定場景比較。（v0.24＝）高度戰術：每架機有自己的飛行高度（高處視野遠、射程與傷害加成、風大、爬升耗電；攻擊機新增「高空壓制」戰術與戰鬥高度設定）。上一版 v0.23・全息與仿生：整個畫面改成全息戰術風（B 鍵或「畫面」切回體素）；演算法多了 9 種仿生搜尋（Alg.search）與 A*／蟻群航道（Alg.route）；攻擊機可以用群聚、灰狼圍獵、魚群閃避三種群體戰術（w.tactic）。（v0.22＝）情報戰：殘骸會透露對手的程式版本、準則、出擊規模等線索，累積成「對手輪廓」（w.profile()），自我修正會照它調整出擊門檻；攻擊機可以設「墜毀清除資料」反制。（v0.21＝）回收選項：A 模組多了「回收殘骸：自己的＋敵方／只撿自己的」，B 的回收指派積木也能選。（v0.20＝）回收敵方殘骸：演算法的回收機也會去撿探索過的敵方殘骸，帶回基地拆成合金並取得情報。（v0.19＝）編隊：B 積木多了「編隊」節點、A 模組多了「自動編隊」，行為樹的小隊領隊腦真的會動；座艙視角與除錯地圖會標出單機腦目前走到的行為樹節點。（v0.18＝）B 積木分頁多了「行為樹」編輯器，可以給單機腦與小隊領隊腦（選擇／序列／否定＋條件與動作），A 模組可選預設單機腦；朋友對戰可勾「通訊限制」；撿到敵方殘骸能看到它最後收過的訊息與單機腦狀態。之前的內容：第 4～9 關全部可以玩；B 積木是拖拉節點圖；發電站要蓋在能源點、用電纜接回基地（電纜會被打斷）；陣雨縮小視野、強風吹落低電量的機；作物送回可換能源。對戰有運算預算，H 鍵開除錯畫面，可選挑戰模式（完全不能手動）</p></details>
   <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin:0 0 10px"><input type="checkbox" id="chal" style="width:18px;height:18px">挑戰模式：完全禁止手動，只能用演算法（關卡與對戰都適用，新手教學除外）<i class="q" data-n="48"></i></label>
   <div id="lvList"></div>
   <div class="ch">沙盒</div>
@@ -4321,14 +4325,49 @@ const GEST=(()=>{
  const G={on:false,mode:'mouse',sel:'all',sw:{A:mkSw('A'),B:mkSw('B')},q:new Map(),hands:[mkHand(0),mkHand(1)],fx:[],cap:20,lastT:0,
   M:{x:0,y:0,in:false,key:null,down:null},T:{pts:new Map(),path:[],circle:false,two:null,shape:'none',sx:0,sy:0,d0:1,m0:null,cam0:null,started:null},
   cam:{lmk:null,vid:null,last:-1,hands:[],err:''},log:[]};
- function mkSw(k){return{k,ids:new Set(),tac:null,spec:null,x:null,y:null,hist:[],flash:0,label:''}}
+ function mkSw(k){return{k,ids:new Set(),tac:null,spec:null,x:null,y:null,hist:[],flash:0,label:'',rec:{A:-1,L:0,M:0,S:0,C:0,H:0},esc:new Map()}}
  function mkHand(i){return{i,present:false,raw:'none',cand:'none',candT:0,shape:'none',sx:0,sy:0,lost:9,grab:null,cabG:null,pinch:false,pinchT:0,lastIss:0,lx:null,ly:null}}
  const owns=id=>G.sw.A.ids.has(id)||G.sw.B.ids.has(id);
  const swOf=id=>G.sw.A.ids.has(id)?'A':G.sw.B.ids.has(id)?'B':null;
- const members=K=>[...G.sw[K].ids].map(unitById).filter(d=>d&&!d.dead);
- // ---- 分群：我方攻擊機自動分到人少的那一群；新機接到該群目前的戰術（手放下也照最後命令打） ----
- function syncSwarms(){for(const K of'AB'){const S=G.sw[K];for(const id of[...S.ids]){const d=unitById(id);if(!d||d.dead||d.side!==0)S.ids.delete(id)}}
-  for(const d of drones){if(d.side!==0||d.dead||d.t!=='A'||!wRange(d)||owns(d.id))continue;const K=G.sw.A.ids.size<=G.sw.B.ids.size?'A':'B';G.sw[K].ids.add(d.id);if(G.sw[K].spec)send(d,G.sw[K].spec)}}
+ const allOf=K=>[...G.sw[K].ids].map(unitById).filter(d=>d&&!d.dead);
+ const members=K=>allOf(K).filter(d=>d.t==='A');   // 手印戰術只給攻擊機；其他機種是隨行（v0.48）
+ // ---- 分群（v0.48 混編）：每群有一份配方（每種機要幾架）。攻擊機「均分」＝沒被固定數量的攻擊機平均分到均分的群；
+ //      其他機種照配方從還沒編隊的機裡挑（先挑閒著的），多的放回去給演算法用。手動把選取的機編進來也會改配方。
+ const TYO=['A','L','M','S','C','H'],TYN={A:'攻擊',L:'中繼',M:'測繪',S:'噴灑',C:'回收',H:'採集'};
+ const isIdle=d=>!d.task||d.task.k==='park'||d.task.k==='move'&&!d.moving;
+ function release(K,d){G.sw[K].ids.delete(d.id);G.sw[K].esc.delete(d.id);G.q.delete(d.id);const h=SD[0].hq;if(h&&!h.dead)issue(0,d.id,{k:'task',t:{k:'move',x:Math.round(h.x+(d.id%7-3)*12),y:Math.round(h.y+40)}})}
+ function syncSwarms(){for(const K of'AB'){const S=G.sw[K];for(const id of[...S.ids]){const d=unitById(id);if(!d||d.dead||d.side!==0){S.ids.delete(id);S.esc.delete(id)}}}
+  const H=SD[0].hq,far=(a,b)=>H?Math.hypot(b.x-H.x,b.y-H.y)-Math.hypot(a.x-H.x,a.y-H.y):0;
+  for(const K of'AB'){const S=G.sw[K];for(const t of TYO){const want=S.rec[t];if(want<0)continue;const L=allOf(K).filter(d=>d.t===t);
+    if(L.length>want){L.sort(far).reverse();for(const d of L.slice(0,L.length-want))release(K,d)}}}
+  const free=drones.filter(d=>d.side===0&&!d.dead&&d!==ctrl&&!owns(d.id)&&(d.t!=='A'||wRange(d)));
+  // 固定數量先補
+  for(const K of'AB'){const S=G.sw[K];for(const t of TYO){const want=S.rec[t];if(want<=0)continue;let have=allOf(K).filter(d=>d.t===t).length;if(have>=want)continue;
+    const C=free.filter(d=>d.t===t&&!owns(d.id)).sort((a,b)=>(isIdle(b)?1:0)-(isIdle(a)?1:0));for(const d of C){if(have>=want)break;S.ids.add(d.id);have++;if(t==='A'&&S.spec)send(d,S.spec)}}}
+  // 剩下的攻擊機平均分給「均分」的群
+  const auto=[...'AB'].filter(K=>G.sw[K].rec.A<0);if(auto.length)for(const d of free){if(d.t!=='A'||owns(d.id))continue;const K=auto.reduce((a,b)=>members(a).length<=members(b).length?a:b);G.sw[K].ids.add(d.id);if(G.sw[K].spec)send(d,G.sw[K].spec)}}
+ // 選取的機手動編進一群（配方跟著改，不會被下一輪同步踢掉）
+ function enlist(K,L){const O=K==='A'?'B':'A',S=G.sw[K];let n=0;for(const d of L){if(!d||d.dead||d.side!==0||d.t==='A'&&!wRange(d))continue;if(G.sw[O].ids.has(d.id)){G.sw[O].ids.delete(d.id);G.sw[O].esc.delete(d.id);if(G.sw[O].rec[d.t]>0)G.sw[O].rec[d.t]--}
+   if(!S.ids.has(d.id)){S.ids.add(d.id);n++;if(d.t==='A'&&S.spec)send(d,S.spec)}}
+  for(const t of TYO){const c=allOf(K).filter(d=>d.t===t).length;if(t==='A'&&S.rec.A<0)continue;S.rec[t]=Math.max(S.rec[t],c)}
+  fx(n?`${n} 架編進 ${K} 群`:'選取的機已經在這群（或不能編隊）',K,COL[K]);select(K);return n}
+ // 隨行機（v0.48）：中繼機在指揮中心和主體之間排成一條鏈（訊號跳數少＝手印延遲短）、測繪機飛在主體前面開視野、
+ //   回收機撿主體附近的殘骸、採集機挖主體附近的礦（前進採礦）、其他機跟在主體後面。每 0.5 秒看一次，目標變了才重送。
+ function escTick(){const H=SD[0].hq;if(!H||H.dead)return;
+  for(const K of'AB'){const S=G.sw[K],E=allOf(K).filter(d=>d.t!=='A');if(!E.length)continue;const st=stats(K);
+   const cx=st?st.x:S.x!=null?S.x:H.x,cy=st?st.y:S.y!=null?S.y:H.y,tx=S.x!=null?S.x:cx,ty=S.y!=null?S.y:cy;
+   let dx=tx-cx,dy=ty-cy,dl=Math.hypot(dx,dy);if(dl<20){dx=cx-H.x;dy=cy-H.y;dl=Math.hypot(dx,dy)}if(dl<1){dx=1;dy=0;dl=1}dx/=dl;dy/=dl;
+   const Ls=E.filter(d=>d.t==='L'),foe=foeNear(cx,cy,220);
+   E.forEach((d,i)=>{let sp=null;const back=(r)=>({k:'move',x:Math.round(cx-dx*r+(-dy)*((i%5)-2)*14),y:Math.round(cy-dy*r+dx*((i%5)-2)*14)});
+    if(d.jamR&&foe)sp={k:'jam',x:Math.round(cx),y:Math.round(cy)};
+    else if(d.t==='L'){const f=(Ls.indexOf(d)+1)/(Ls.length+1);sp={k:'move',x:Math.round(H.x+(cx-H.x)*f),y:Math.round(H.y+(cy-H.y)*f)}}
+    else if(d.t==='M')sp={k:'move',x:Math.round(cx+dx*110+(-dy)*((i%3)-1)*40),y:Math.round(cy+dy*110+dx*((i%3)-1)*40)};
+    else if(d.t==='C'){let w=null,bd=220;for(const o of wrecks){if(o.side===1)continue;if(o.claim&&o.claim!==d.id)continue;const q=Math.hypot(o.x-cx,o.y-cy);if(q<bd){bd=q;w=o}}sp=w?{k:'rec',w:w.id}:back(50)}
+    else if(d.t==='H'){if(d.task&&d.task.k==='mine'&&d.task.m&&d.task.m.a>0&&Math.hypot(d.task.m.x-cx,d.task.m.y-cy)<300)return;let m=null,bd=260;for(const o of minerals){if(!(o.a>0))continue;const q=Math.hypot(o.x-cx,o.y-cy);if(q<bd){bd=q;m=o}}sp=m?{k:'mine',m:minerals.indexOf(m)}:back(60)}
+    else sp=back(45);
+    const last=S.esc.get(d.id),cur=d.task;
+    if(last&&last.k===sp.k&&(sp.k==='move'||sp.k==='jam'?Math.hypot(last.x-sp.x,last.y-sp.y)<28:sp.k==='rec'?last.w===sp.w:last.m===sp.m)&&cur)return;
+    S.esc.set(d.id,sp);send(d,sp)})}}
  // 群的位置用中位數，光圈只畫主體（掉隊、回去充電、剛出廠的機另外算）
  function stats(K){const L=members(K);if(!L.length)return null;const md=a=>{const b=a.slice().sort((p,q)=>p-q),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
   const mx=md(L.map(d=>d.x)),my=md(L.map(d=>d.y)),dd=L.map(d=>Math.hypot(d.x-mx,d.y-my)),cut=Math.max(90,md(dd)*2.5),C=L.filter((d,i)=>dd[i]<=cut);
@@ -4375,7 +4414,7 @@ const GEST=(()=>{
  function hitSwarm(sx,sy){let best=null,bd=1e9;for(const K of'AB'){const st=stats(K);if(!st)continue;const s=toScr(st.x,st.y);if(!s)continue;const R=Math.max(34,(st.rms*1.4+14)*scale(st.x,st.y)+14),q=Math.hypot(s.x-sx,s.y-sy);if(q<R&&q<bd){bd=q;best=K}}return best}
  function select(K,why){G.sel=K;if(K!=='all')G.sw[K].flash=1;hud()}
  // ---- 每個畫面更新 ----
- function tick(dt){if(!G.on)return;syncSwarms();flush();
+ function tick(dt){if(!G.on)return;syncSwarms();G.escT=(G.escT||0)+dt;if(G.escT>.5){G.escT=0;escTick()}flush();
   if(G.mode==='cam')camTick(dt);else if(G.mode==='mouse')mouseTick(dt);else touchTick(dt);
   for(const K of'AB')G.sw[K].flash=Math.max(0,G.sw[K].flash-dt*1.5);
   G.lastT+=dt;if(G.lastT>.25){G.lastT=0;hud()}}
@@ -4546,7 +4585,37 @@ const GEST=(()=>{
  const genAt=anchorAt,dockAt=(sx,sy)=>hitSwarm(sx,sy);
  function cabLine(x,from,sx,sy,ok){const a=toScr(from.x,from.y);if(!a)return;x.strokeStyle=ok?'#f3eddc':'rgba(243,237,220,.5)';x.lineWidth=2;x.setLineDash([2,5]);x.beginPath();x.moveTo(a.x,a.y);x.lineTo(sx,sy);x.stroke();x.setLineDash([]);x.beginPath();x.arc(a.x,a.y,12,0,7);x.stroke()}
  // ---- 畫面：群的光圈、手、組合技提示 ----
- function draw(){if(!G.on&&!CAB.on)return;const c=$('#gcv');if(!c)return;const k=DPR;if(c.width!==Math.round(VW*k)||c.height!==Math.round(VH*k)){c.width=Math.round(VW*k);c.height=Math.round(VH*k)}
+ // ---- v0.48 敵我標示：我方攻擊機（本身也是紅色）外面一圈青色細環；看得到的敵機頭上紅色 ▼，三架以上靠在一起的敵機畫紅色虛線圈、標「敵群 ×n」；
+ //      沒開手勢層時，我方的攻擊機群畫青色細圈、標「我方 ×n」（開手勢層時用 A／B 群的圈）。只畫在畫面上，不影響模擬。
+ const IFF={on:(()=>{try{return localStorage.getItem('drone.iff')!=='0'}catch(e){return true}})(),t:0,cl:[]};
+ function clusters(L,R){const n=L.length,p=L.map((_,i)=>i),f=i=>{while(p[i]!==i)i=p[i]=p[p[i]];return i};
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=L[i],b=L[j];if(Math.abs(a.x-b.x)<R&&Math.abs(a.y-b.y)<R&&Math.hypot(a.x-b.x,a.y-b.y)<R)p[f(i)]=f(j)}
+  const m=new Map();L.forEach((d,i)=>{const r=f(i);if(!m.has(r))m.set(r,[]);m.get(r).push(d)});return[...m.values()]}
+ function iffDraw(){let c=$('#iffcv');if(!c){if(typeof stage==='undefined')return;c=document.createElement('canvas');c.id='iffcv';stage.insertBefore(c,cv.nextSibling)}
+  const k=DPR;if(c.width!==Math.round(VW*k)||c.height!==Math.round(VH*k)){c.width=Math.round(VW*k);c.height=Math.round(VH*k)}
+  const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,VW,VH);c.style.display=IFF.on?'block':'none';if(!IFF.on||$('#menu').classList.contains('show'))return;
+  const own=POV|0,E=drones.filter(d=>!d.dead&&d.side!==own&&CMDV.sh.has(d));
+  const now=performance.now();if(now-IFF.t>250){IFF.t=now;IFF.cl=clusters(E,85).filter(g=>g.length>=3).map(g=>({g,f:false}));
+   if(!G.on)IFF.cl.push(...clusters(drones.filter(d=>!d.dead&&d.side===own&&d.t==='A'),85).filter(g=>g.length>=3).map(g=>({g,f:true})))}
+  x.font='700 12px "Noto Sans TC",sans-serif';x.textBaseline='middle';
+  for(const{g,f}of IFF.cl){const L=g.filter(d=>!d.dead);if(!L.length)continue;let cx=0,cy=0;for(const d of L){cx+=d.x;cy+=d.y}cx/=L.length;cy/=L.length;let r=0;for(const d of L)r=Math.max(r,Math.hypot(d.x-cx,d.y-cy));
+   const s=toScr(cx,cy);if(!s)continue;const R=(r+16)*scale(cx,cy),col=f?'#39e6ff':'#ff3b30';
+   x.strokeStyle=col;x.globalAlpha=f?.55:.85;x.lineWidth=f?1.5:2.5;x.setLineDash(f?[]:[7,5]);x.beginPath();x.arc(s.x,s.y,R,0,7);x.stroke();x.setLineDash([]);
+   if(!f){x.globalAlpha=.10;x.fillStyle=col;x.fill()}x.globalAlpha=1;
+   const t=f?`我方 ×${L.length}`:`敵群 ×${L.length}`,tw=x.measureText(t).width+12;x.fillStyle=f?'rgba(3,12,20,.8)':'rgba(70,6,4,.9)';x.fillRect(s.x-tw/2,s.y+R+4,tw,18);x.fillStyle=f?col:'#ffd9d5';x.fillText(t,s.x-tw/2+6,s.y+R+13)}
+  x.strokeStyle='#39e6ff';x.lineWidth=1.5;x.globalAlpha=.8;for(const d of drones){if(d.dead||d.side!==own||d.t!=='A')continue;const s=toScr(d.x,d.y);if(!s)continue;x.beginPath();x.arc(s.x,s.y,7*Math.max(.8,Math.min(1.6,scale(d.x,d.y))),0,7);x.stroke()}x.globalAlpha=1;
+  x.fillStyle='#ff3b30';x.strokeStyle='#2a0503';x.lineWidth=1;
+  for(const d of E){const s=toScr(d.x,d.y);if(!s)continue;const y=s.y-10-4*Math.min(2,scale(d.x,d.y));x.beginPath();x.moveTo(s.x-5,y-5);x.lineTo(s.x+5,y-5);x.lineTo(s.x,y+1);x.closePath();x.fill();x.stroke()}}
+ function iffSet(on){IFF.on=on;try{localStorage.setItem('drone.iff',on?'1':'0')}catch(e){}const b=$('#btnIFF');if(b)b.classList.toggle('on',on)}
+ // ---- v0.48 全螢幕：瀏覽器全螢幕（Alt+Enter 或按鈕）；被擋的時候（claude.ai 內嵌、iPhone）告訴玩家怎麼辦 ----
+ async function fsToggle(){const el=document.documentElement;try{if(document.fullscreenElement||document.webkitFullscreenElement){await(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
+   else{const rq=el.requestFullscreen||el.webkitRequestFullscreen;if(!rq)throw new Error('nofs');await rq.call(el,{navigationUI:'hide'})}}
+  catch(e){toast(/iPhone|iPod/.test(navigator.userAgent)?'iPhone 的瀏覽器不支援網頁全螢幕：用 Safari「分享→加入主畫面」再從主畫面打開，就會是全螢幕。':'這個頁面不能切全螢幕（claude.ai 裡的頁面會擋）。下載成本機檔案、或用 start.bat／start.sh 開，就可以全螢幕。','warn')}}
+ function fsSync(){const on=!!(document.fullscreenElement||document.webkitFullscreenElement);document.body.classList.toggle('fs',on);const b=$('#btnFS');if(b){b.classList.toggle('on',on);b.textContent=on?'離開全螢幕':'全螢幕'}dispatchEvent(new Event('resize'))}
+ document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
+ addEventListener('keydown',e=>{if(e.key==='Enter'&&e.altKey){e.preventDefault();fsToggle()}});
+ setTimeout(()=>{const f=$('#btnFS'),i=$('#btnIFF');if(f)f.addEventListener('click',fsToggle);if(i){i.classList.toggle('on',IFF.on);i.addEventListener('click',()=>iffSet(!IFF.on))}},0);
+ function draw(){iffDraw();if(!G.on&&!CAB.on)return;const c=$('#gcv');if(!c)return;const k=DPR;if(c.width!==Math.round(VW*k)||c.height!==Math.round(VH*k)){c.width=Math.round(VW*k);c.height=Math.round(VH*k)}
   const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,VW,VH);x.font='600 13px "Noto Sans TC",sans-serif';x.textBaseline='middle';
   if(CAB.on){const S=SD[0];for(const o of[S.hq,...S.towers,...S.chargers,...S.depots]){if(!o||o.dead)continue;const a=toScr(o.x,o.y);if(a){x.strokeStyle='#f3eddc';x.lineWidth=1.5;x.setLineDash([3,4]);x.beginPath();x.arc(a.x,a.y,18,0,7);x.stroke();x.setLineDash([])}}}
   for(const h of G.hands)if(h.present&&h.cabG)cabLine(x,h.cabG,h.sx,h.sy,!!dockAt(h.sx,h.sy));
@@ -4555,7 +4624,7 @@ const GEST=(()=>{
   for(const K of'AB'){const st=stats(K);if(!st)continue;const s=toScr(st.x,st.y);if(!s)continue;const S=G.sw[K],R=(st.rms*1.4+14)*scale(st.x,st.y),on=G.sel===K||G.sel==='all',grab=G.hands.some(h=>h.grabK===K);
    x.strokeStyle=COL[K];x.globalAlpha=on?.95:.45;x.lineWidth=grab?4:G.sel===K?3:1.5;x.setLineDash(G.sel==='all'||G.sel===K?[]:[6,6]);x.beginPath();x.arc(s.x,s.y,R+S.flash*10,0,7);x.stroke();x.setLineDash([]);
    if(S.flash>0){x.globalAlpha=S.flash*.25;x.fillStyle=COL[K];x.fill()}
-   x.globalAlpha=1;const nf=st.L.filter(d=>d.ct==='fiber').length,t=`${K} 群 ${st.n}${nf?`（光纖 ${nf}）`:''}${st.n>st.core?`・${st.n-st.core} 架在外`:''}・${S.label||'待命'}`,tw=x.measureText(t).width+12;x.fillStyle='rgba(3,12,20,.85)';x.fillRect(s.x-tw/2,s.y-R-26,tw,20);x.fillStyle=COL[K];x.fillText(t,s.x-tw/2+6,s.y-R-16);
+   x.globalAlpha=1;const nf=st.L.filter(d=>d.ct==='fiber').length,ne=S.ids.size-st.n,t=`${K} 群 ${st.n}${nf?`（光纖 ${nf}）`:''}${ne>0?`＋隨行 ${ne}`:''}${st.n>st.core?`・${st.n-st.core} 架在外`:''}・${S.label||'待命'}`,tw=x.measureText(t).width+12;x.fillStyle='rgba(3,12,20,.85)';x.fillRect(s.x-tw/2,s.y-R-26,tw,20);x.fillStyle=COL[K];x.fillText(t,s.x-tw/2+6,s.y-R-16);
    let pend=0;for(const d of st.L)if(G.q.has(d.id)||d.pending)pend++;if(pend){x.fillStyle='#ffd36a';x.fillText(`訊號傳送中 ${pend}`,s.x-tw/2+6,s.y+R+14)}
    if(S.x!=null&&S.spec&&S.spec.u==null){const a=toScr(S.x,S.y);if(a){x.strokeStyle=COL[K];x.globalAlpha=.6;x.beginPath();x.moveTo(a.x-7,a.y);x.lineTo(a.x+7,a.y);x.moveTo(a.x,a.y-7);x.lineTo(a.x,a.y+7);x.stroke();x.globalAlpha=1}}}
   for(const h of G.hands){if(!h.present)continue;const col=h.grabK?COL[h.grabK]:'#f3eddc';x.strokeStyle=col;x.lineWidth=2;x.beginPath();x.arc(h.sx,h.sy,h.pinch?9:15,0,7);x.stroke();if(h.pinch){x.fillStyle=col;x.fill()}
@@ -4570,11 +4639,25 @@ const GEST=(()=>{
   const hist=K=>G.sw[K].hist.slice(-3).map(o=>SIGN[o.s][G.mode==='touch'?'tn':'n']).join(' → ')||'—';
   setH($('#gSel'),chip('A')+chip('B')+chip('all'));
   setH($('#gMode'),[['mouse','滑鼠'],['touch','觸控'],['cam','鏡頭']].map(([k,n])=>`<button data-gm="${k}" class="${G.mode===k?'on':''}">${n}</button>`).join('')+`<button data-gt="1" title="一步一步確認鏡頭認得到每個手勢">鏡頭測試</button>`);
+  compHud();
   setH($('#gHist'),`<span style="color:${COL.A}">A：${hist('A')}</span><br><span style="color:${COL.B}">B：${hist('B')}</span>`);
   $('#gTip').textContent=msg||G.cam.err||(G.mode==='mouse'?'按住 1 指向・2 握拳・3 張掌・4 比 V，移動滑鼠引導，放開＝交給蜂群。左鍵按住一群＝捏住拖曳。Tab 換群。':G.mode==='touch'?'手指先按在哪群上就指揮哪群：拖曳＝前進、捏合＝收攏、撐開＝散開、畫圈＝圍獵；兩指一起移動＝鏡頭。':'捏合（拇指碰食指）在一群上方＝抓住它、移動手拖曳。兩手都比手印：左手 A、右手 B。手放下＝交給蜂群。');
   const pv=$('#gPrev');if(pv)pv.hidden=G.mode!=='cam'}
+ const PRESET=[['突擊','只帶攻擊機',{A:-1,L:0,M:0,S:0,C:0,H:0}],['遠征','攻擊＋中繼 2＋測繪 1＋回收 1',{A:-1,L:2,M:1,S:0,C:1,H:0}],['前進採礦','攻擊 4＋採集 4＋中繼 1',{A:4,L:1,M:0,S:0,C:0,H:4}]];
+ function compHud(){const B=$('#gCompB');if(!B)return;const cnt=(K,t)=>allOf(K).filter(d=>d.t===t).length,fr=t=>drones.filter(d=>d.side===0&&!d.dead&&d.t===t&&!owns(d.id)).length;
+  const cell=(K,t)=>{const w=G.sw[K].rec[t],h=cnt(K,t);return`<td><button data-cr="${K}${t}-" aria-label="${K} 群少一架${TYN[t]}">−</button>${t==='A'?`<button class="cv" data-cr="${K}A=" title="點一下切換：均分剩下的攻擊機／固定數量">${h}/${w<0?'均分':w}</button>`:`<span title="現有／配方">${h}/${w}</span>`}<button data-cr="${K}${t}+" aria-label="${K} 群多一架${TYN[t]}">＋</button></td>`};
+  const tgt=G.sel==='all'?'A':G.sel,ns=(typeof sel!=='undefined'?sel:[]).filter(d=>d&&!d.dead&&d.side===0).length;
+  setH(B,`<table><tr><th></th><th style="color:${COL.A}">A 群</th><th style="color:${COL.B}">B 群</th><th>未編</th></tr>${TYO.map(t=>`<tr><th>${TYN[t]}</th>${cell('A',t)}${cell('B',t)}<td>${fr(t)}</td></tr>`).join('')}</table>
+  <div class="row">${PRESET.map(([n,d],i)=>`<button data-cp="${i}" title="${d}">${n}→${tgt}</button>`).join('')}</div>
+  <div class="row"><button data-ce="A" ${ns?'':'disabled'}>選取的 ${ns} 架→A</button><button data-ce="B" ${ns?'':'disabled'}>→B</button></div>
+  <p>攻擊機照手印打；中繼機在指揮中心到主體之間排成鏈（延遲變短）、測繪機飛在前面開視野、回收機撿附近殘骸、採集機挖附近的礦。缺的機要自己生產，配方只從還沒編隊的機裡挑。</p>`)}
+ function compClick(b){if(b.dataset.cr){const[K,t,o]=[b.dataset.cr[0],b.dataset.cr[1],b.dataset.cr[2]],S=G.sw[K];let w=S.rec[t];
+   if(o==='=')w=w<0?members(K).length:-1;else if(t==='A'&&w<0)w=o==='+'?members(K).length+1:Math.max(0,members(K).length-1);else w=Math.max(0,w+(o==='+'?1:-1));
+   S.rec[t]=w;syncSwarms();compHud();return true}
+  if(b.dataset.cp){const K=G.sel==='all'?'A':G.sel;G.sw[K].rec=Object.assign({},PRESET[+b.dataset.cp][2]);syncSwarms();fx(`${K} 群換成「${PRESET[+b.dataset.cp][0]}」配方`,K,COL[K]);compHud();return true}
+  if(b.dataset.ce){enlist(b.dataset.ce,typeof sel!=='undefined'?sel:[]);compHud();return true}return false}
  function buildHud(){if($('#gHud'))return;const P=document.createElement('div');P.id='gHud';P.hidden=true;
-  P.innerHTML=`<div class="gh"><b>手勢層</b><span>v0.41</span><button id="gHelpB" aria-label="手印表">手印表</button><button id="gMin" aria-label="收合面板">－</button><button id="gOff">關閉</button></div><div class="row" id="gMode"></div><div class="row" id="gSel"></div><div id="gHist"></div><div id="gTip"></div><canvas id="gPrev" width="200" height="150" hidden></canvas>
+  P.innerHTML=`<div class="gh"><b>手勢層</b><span>v0.41</span><button id="gHelpB" aria-label="手印表">手印表</button><button id="gMin" aria-label="收合面板">－</button><button id="gOff">關閉</button></div><div class="row" id="gMode"></div><div class="row" id="gSel"></div><div id="gHist"></div><details id="gComp"><summary>編隊（混編遠征隊）</summary><div id="gCompB"></div></details><div id="gTip"></div><canvas id="gPrev" width="200" height="150" hidden></canvas>
   <div id="gHelp" hidden><table><tr><th>手印</th><th>鏡頭</th><th>觸控</th><th>滑鼠</th></tr>${Object.entries(SIGN).map(([k,s],i)=>`<tr><td><b>${s.t}</b></td><td>${s.n}</td><td>${s.tn}</td><td>${i+1}</td></tr>`).join('')}<tr><td><b>抓一群</b></td><td>捏合在群上</td><td>按在群上</td><td>左鍵按在群上</td></tr><tr><td><b>接光纖</b></td><td>捏住自己的建築拖到一群上</td><td>按住建築拖到一群上</td><td>左鍵按住建築拖到一群上</td></tr></table>
   <p><b>組合技</b>（同一群、6 秒內依序）：${COMBOS.map(c=>`${c.seq.map(s=>SIGN[s].t).join('→')}＝<b>${c.n}</b>（${c.d}）`).join('；')}。沒有冷卻；蜂群跟不上（訊號還沒到、陣形還沒成形）就接不起來。</p>
   <p><b>怎麼用鏡頭</b>：claude.ai 裡的頁面不能開鏡頭。下載這個頁面存成 .html，用電腦的 Chrome 直接打開（或在檔案所在資料夾跑 <code>python3 -m http.server</code>，開 http://localhost:8000/檔名），再按「鏡頭」。</p></div>`;
@@ -4582,7 +4665,7 @@ const GEST=(()=>{
   const inL=document.createElement('div');inL.id='gIn';stage.insertBefore(inL,gc.nextSibling);
   for(const[ev,f]of[['pointerdown',tDown],['pointermove',tMove],['pointerup',tUp],['pointercancel',tUp]])inL.addEventListener(ev,f);
   for(const ev of['mousedown','pointerdown','touchstart','wheel'])P.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
-  P.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.gt){openTest();return}if(b.dataset.gs)select(b.dataset.gs);else if(b.dataset.gm){const m=b.dataset.gm;if(m==='cam'){if(G.cam.lmk){G.mode='cam';hud()}else startCam()}else{G.mode=m;G.T.pts.clear();hud();layer()}}
+  P.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.gt){openTest();return}if(compClick(b))return;if(b.dataset.gs)select(b.dataset.gs);else if(b.dataset.gm){const m=b.dataset.gm;if(m==='cam'){if(G.cam.lmk){G.mode='cam';hud()}else startCam()}else{G.mode=m;G.T.pts.clear();hud();layer()}}
    else if(b.id==='gOff')enable(false);else if(b.id==='gMin'){P.classList.toggle('min');b.textContent=P.classList.contains('min')?'＋':'－'}else if(b.id==='gHelpB'){const h=$('#gHelp');h.hidden=!h.hidden}layer()})}
  function layer(){const L=$('#gIn');if(L)L.style.display=G.on&&G.mode==='touch'?'block':'none';const c=$('#gcv');if(c)c.style.display=G.on||CAB.on?'block':'none'}
  const isTouch=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -4591,7 +4674,7 @@ const GEST=(()=>{
  function ecoFn(){const E=mkFn(genA(Object.assign({},BR.A,{alg:'auction',H:8,S:0,C:1,F:0,fm:'defend',pb:false,ad:false,ub:'',sq:0,sc:'',sm:false,ph:null}))).fn;return w=>{E(w);const nf=w.drones.filter(d=>d.t==='A'&&d.ctl==='fiber').length,na=w.drones.filter(d=>d.t==='A').length;const m=w.mem;if(nf<FIB_N&&na>=4){if(w.time-(m.gFib||-99)>12&&w.produce('A',1,undefined,{ctl:'fiber'}))m.gFib=w.time}else w.keep('A',G.cap)}}
  const FIB_N=6;
  function startDuel(sd){hideMenu();setupDuel('normal',Object.assign({fn0:ecoFn(),name1:'NPC 普通',label:'手勢對戰'},sd||{}));for(const S of SD)if(S.hq)S.R.alloy+=240;enable(true);toast('手勢對戰：攻擊機會自動分成 A、B 兩群。先摧毀對方指揮中心者勝。')}
- return{G,TW,openTest,closeTest,TSTEPS,CAB,cabArm,linkTo,spliceAt,anchorAt,genAt,dockAt,tick,draw,enable,startDuel,owns,cast,stats,ready,SIGN,COMBOS,ecoFn,syncSwarms,flush,feedHand,select,hitSwarm}})();
+ return{IFF,iffSet,fsToggle,clusters,enlist,escTick,allOf,compHud,PRESET,G,TW,openTest,closeTest,TSTEPS,CAB,cabArm,linkTo,spliceAt,anchorAt,genAt,dockAt,tick,draw,enable,startDuel,owns,cast,stats,ready,SIGN,COMBOS,ecoFn,syncSwarms,flush,feedHand,select,hitSwarm}})();
 // 我方演算法不能搶手勢層手上的攻擊機（只擋演算法的任務指令，手動命令照舊）
 {const _issue=issue;issue=function(side,unit,cmd){if(GEST.G.on&&side===0&&INBRAIN&&unit!=null&&cmd&&cmd.k==='task'&&GEST.owns(unit))return;return _issue(side,unit,cmd)}}
 $('#gTestM')&&$('#gTestM').addEventListener('click',()=>GEST.openTest());
