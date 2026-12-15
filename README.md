@@ -13,12 +13,14 @@
 
 **方法二：本機伺服器（建議，鏡頭手勢較穩定）**
 
+1. 先執行:
+
 ```bash
-python3 -m http.server 8000
+py -m http.server 8000
 ```
 
-然後在 Chrome 開 <http://localhost:8000/>，在遊戲裡按「鏡頭」並允許使用攝影機。
-Windows 也可以直接雙擊 `start.bat`，macOS / Linux 執行 `./start.sh`。
+2. 在 Chrome 開 <http://localhost:8000/>，在遊戲裡按「鏡頭」並允許使用攝影機。
+3. 也可以在Windows 直接進入 `start.bat`，macOS / Linux 執行 `./start.sh`。
 
 > claude.ai 內的頁面不能開鏡頭，所以手勢追蹤要在本機用 Chrome 測試。
 
