@@ -46,15 +46,16 @@ Windows 也可以直接雙擊 `start.bat`，macOS / Linux 執行 `./start.sh`，
 
 | 檔案 | 說明 |
 |---|---|
-| `index.html` | 最新版 v0.45・光纖機 |
+| `index.html` | 最新版 v0.46・鏡頭測試 |
 | `versions/drone-v041.html` | v0.41・手勢層與組合技 |
 | `versions/drone-v042.html` | v0.42・首頁分類 |
 | `versions/drone-v043.html` | v0.43・首頁遮罩 |
 | `versions/drone-v044.html` | v0.44・接電纜 |
-| `versions/drone-v045.html` | v0.45・光纖機（與 index.html 相同） |
+| `versions/drone-v045.html` | v0.45・光纖機 |
+| `versions/drone-v046.html` | v0.46・鏡頭測試（與 index.html 相同） |
 | `start.sh` / `start.bat` | 啟動本機伺服器的捷徑 |
 
 ## 相關文件
 - 規劃書（設計文件）：https://claude.ai/artifact/EjwdTnginGBWmvDq88qcK5
 - 手勢原型：https://claude.ai/artifact/AKvgSkUQ7JznCitryZYLpn
-- 線上版 v0.45：https://claude.ai/artifact/X9f7YLYTRupYrUrHBMagYy
+- 線上版 v0.46：https://claude.ai/artifact/Cnur3Zxwp6B4z9phGijXeP
