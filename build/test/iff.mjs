@@ -1,0 +1,14 @@
+import { chromium } from '/opt/node-tools/node_modules/playwright/index.mjs';
+const [file,tag]=process.argv.slice(2);
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+const p=await b.newPage({viewport:{width:1400,height:860}});p.on('pageerror',e=>console.log('ERR',e.message));
+await p.goto('file://'+file);await p.waitForTimeout(1500);
+await p.evaluate(()=>{GEST.startDuel({a:3405691582,b:3})});
+const run=async s=>p.evaluate(s=>{const D=__dbg;for(let i=0;i<s*30;i++){D.step(1/30);if(i%3===0){GEST.syncSwarms();GEST.flush()}}},s);
+await run(25);
+await p.evaluate(()=>{const h=__dbg.SD[0].hq;for(let i=0;i<7;i++)__dbg.hSpawn('A',h.x+170+(i%3)*16,h.y-60+Math.floor(i/3)*16,1)});
+await run(0.2);console.log('seen',await p.evaluate(()=>__dbg.drones().filter(d=>!d.dead&&d.side===1&&__dbg.seen(d,0)).length));
+await p.evaluate(()=>{const h=__dbg.SD[0].hq,cam=__dbg.camO();cam.x=cam.tx=h.x+90;cam.y=cam.ty=h.y-20;cam.z=cam.tz=1.7;__dbg.setSpeed(0)});
+await p.waitForTimeout(900);
+await p.screenshot({path:`iff_${tag}.png`,clip:{x:290,y:60,width:800,height:600}});
+await b.close();

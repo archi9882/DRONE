@@ -46,3 +46,7 @@ py -m http.server 8000
 - 規劃書（設計文件）：https://claude.ai/artifact/EjwdTnginGBWmvDq88qcK5
 - 手勢原型：https://claude.ai/artifact/AKvgSkUQ7JznCitryZYLpn
 - 線上版 v0.48：https://claude.ai/artifact/RAUZcDaysrcbfpgy8D7BBe
+
+## 交接
+- 開發筆記：`NOTES.md`；交接文件（含所有連結）：`docs/HANDOFF.md`
+- 建置來源與腳本：`build/`（`build/build.sh` 從 v0.40 原檔重建出 index.html）
