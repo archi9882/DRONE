@@ -17,8 +17,19 @@
 python3 -m http.server 8000
 ```
 
-然後在 Chrome 開 <http://localhost:8000/>，在遊戲裡按「鏡頭」並允許使用攝影機。
-Windows 也可以直接雙擊 `start.bat`，macOS / Linux 執行 `./start.sh`。
+指令要在**有 `index.html` 的這個資料夾裡**執行（先 `cd` 進 clone 下來的 `DRONE` 資料夾）。成功時終端機會出現類似這一行，而且會停在那裡不動（這是正常的，伺服器正在執行）：
+
+```
+Serving HTTP on :: port 8000 (http://[::]:8000/) ...
+```
+
+這時候遊戲**不會自己跳出來**，要自己在 Chrome 開 <http://localhost:8000/>。開了之後終端機會多一行 `"GET / HTTP/1.1" 200 -`。在遊戲裡按「鏡頭」並允許使用攝影機。
+Windows 也可以直接雙擊 `start.bat`，macOS / Linux 執行 `./start.sh`，兩者都會順便幫你打開瀏覽器。
+
+### 終端機什麼都沒出現？
+- **Windows**：`python3` 常常只是微軟商店的空捷徑，執行後什麼都不印就結束。改用 `py -m http.server 8000` 或 `python -m http.server 8000`；如果都說找不到，先到 <https://www.python.org/downloads/> 安裝 Python（安裝時勾選 Add python.exe to PATH）。
+- **沒有 Python 也沒關係**：直接用 Chrome 打開 `index.html` 一樣能玩，只是鏡頭權限每次可能要重新允許。
+- 出現 `Address already in use`：8000 被佔用了，換成 `python3 -m http.server 8080`，再開 <http://localhost:8080/>。
 
 > claude.ai 內的頁面不能開鏡頭，所以手勢追蹤要在本機用 Chrome 測試。
 
