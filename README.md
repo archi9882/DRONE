@@ -26,6 +26,12 @@ Serving HTTP on :: port 8000 (http://[::]:8000/) ...
 這時候遊戲**不會自己跳出來**，要自己在 Chrome 開 <http://localhost:8000/>。開了之後終端機會多一行 `"GET / HTTP/1.1" 200 -`。在遊戲裡按「鏡頭」並允許使用攝影機。
 Windows 也可以直接雙擊 `start.bat`，macOS / Linux 執行 `./start.sh`，兩者都會順便幫你打開瀏覽器。
 
+### 雙擊 start.bat 出現「拒絕」？
+- **瀏覽器顯示「localhost 拒絕連線」**：代表伺服器沒啟動起來。看 start.bat 那個黑色視窗的訊息：如果寫 Python was not found，請先安裝 Python（見下方），或直接用 Chrome 打開 `index.html`。黑色視窗要一直開著，關掉伺服器就停了。
+- **藍色視窗「Windows 已保護您的電腦」**：點「其他資訊」→「仍要執行」。
+- **檔案被封鎖**：在 start.bat 上按右鍵 →「內容」→ 最下面勾選「解除封鎖」→ 確定，再雙擊一次。
+- **都不想處理**：直接雙擊 `index.html` 用 Chrome 開，一樣可以玩，也能按「鏡頭」。
+
 ### 終端機什麼都沒出現？
 - **Windows**：`python3` 常常只是微軟商店的空捷徑，執行後什麼都不印就結束。改用 `py -m http.server 8000` 或 `python -m http.server 8000`；如果都說找不到，先到 <https://www.python.org/downloads/> 安裝 Python（安裝時勾選 Add python.exe to PATH）。
 - **沒有 Python 也沒關係**：直接用 Chrome 打開 `index.html` 一樣能玩，只是鏡頭權限每次可能要重新允許。
