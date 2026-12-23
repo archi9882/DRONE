@@ -64,8 +64,8 @@
 
   // ---------- terrain pre-render ----------
   var terr = document.createElement('canvas'); terr.width = N * 16; terr.height = N * 16;
-  (function () {
-    var c = terr.getContext('2d'), r = 1;
+  function renderTerr() {
+    var c = terr.getContext('2d'), r = 1; c.clearRect(0, 0, terr.width, terr.height);
     function rnd() { r = (r * 16807) % 2147483647; return r / 2147483647; }
     for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
       var t = M.terrain[y * N + x]; if (t === M.DEEP) continue;
@@ -74,7 +74,8 @@
       c.fillRect(x * 16, y * 16, 16, 16);
       if (t === M.LAND && rnd() < 0.18) { c.fillStyle = 'rgba(30,70,40,.35)'; c.beginPath(); c.arc(x * 16 + 8, y * 16 + 8, 3 + rnd() * 3, 0, 7); c.fill(); }
     }
-  })();
+  }
+  renderTerr();
 
   // ---------- helpers ----------
   function view() { var s = Math.min(W, H) / N * G.cam.z; return { s: s, ox: W / 2 - G.cam.x * s + (G.shx || 0), oy: H / 2 - G.cam.y * s + (G.shy || 0) }; }
@@ -146,7 +147,7 @@
   addEventListener('keydown', function (e) {
     audio(); G.keys[e.key.toLowerCase()] = 1; var k = e.key.toLowerCase();
     if (!G.started) return;
-    if (k === '1') trainKind('crab'); else if (k === '2') trainKind('skiff'); else if (k === '3') trainKind('kite');
+    if (k === '1') trainKind('crab'); else if (k === '2') trainKind('skiff'); else if (k === '3') trainKind('kite'); else if (k === '4') trainKind('mortar'); else if (k === '5') trainKind('frigate');
     else if (k === 'r') { G.mode = 'build'; say('點選珍珠錨點（需要有我方單位在附近）'); }
     else if (k === 'a') { G.mode = 'amove'; say('點選攻擊移動的目標'); }
     else if (k === 's') { var ids = selIds(); if (ids.length) cmd({ type: 'stop', ids: ids }); }
@@ -179,12 +180,13 @@
     if (G.w.queues[0].length >= 5) { SFX.err(); say('生產佇列已滿'); return; }
     cmd({ type: 'train', kind: kind }); SFX.click();
   }
-  ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).addEventListener('click', function () { audio(); trainKind(k); }); });
+  ['crab', 'skiff', 'kite', 'mortar', 'frigate'].forEach(function (k) { $('b-' + k).addEventListener('click', function () { audio(); trainKind(k); }); });
   $('b-rig').addEventListener('click', function () { audio(); G.mode = 'build'; say('點選珍珠錨點（需要有我方單位在附近）'); });
   $('b-amove').addEventListener('click', function () { audio(); G.mode = 'amove'; say('點選攻擊移動的目標'); });
   $('b-all').addEventListener('click', function () { audio(); G.sel = {}; myUnits().forEach(function (u) { G.sel[u.id] = 1; }); SFX.click(); });
   $('b-stop').addEventListener('click', function () { audio(); var ids = selIds(); if (ids.length) cmd({ type: 'stop', ids: ids }); SFX.click(); });
   $('b-home').addEventListener('click', function () { audio(); var l = M.LIGHT[0]; G.cam.x = l.tx; G.cam.y = l.ty; SFX.click(); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-map]'), function (b) { b.addEventListener('click', function () { G.mapSel = +b.getAttribute('data-map'); Array.prototype.forEach.call(document.querySelectorAll('[data-map]'), function (o) { o.classList.toggle('sel', o === b); }); SFX.click(); }); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-diff]'), function (b) {
     b.addEventListener('click', function () { audio(); start(b.getAttribute('data-diff')); });
   });
@@ -192,7 +194,8 @@
 
   function start(diff, tut) {
     G.diff = diff === 'tutorial' ? 'easy' : diff; G.seed = (Date.now() % 100000) + 1; G.tut = diff === 'tutorial' ? { i: 0, t0: 0, skipped: false } : null;
-    G.w = TL.sim.create(G.seed, { match: true, storm: G.tut ? 0 : undefined }); G.bots = [TL.bot.make(1, G.diff, G.seed)];
+    G.mapSel = G.tut ? 0 : (G.mapSel || 0);
+    G.w = TL.sim.create(G.seed, { match: true, storm: G.tut ? 0 : undefined, map: G.mapSel }); M.use(G.w); renderTerr(); mmCache = null; if (G.gl && G.gl.setMap) G.gl.setMap(); G.bots = [TL.bot.make(1, G.diff, G.seed)];
     G.shx = G.shy = G.shake = 0; G.last0 = {};
     G.sel = {}; G.fx = []; G.acc = 0; G.last = 0; G.started = true; G.endShown = false; G.prevLow = M.isLow(0);
     G.cam = { x: M.LIGHT[0].tx, y: M.LIGHT[0].ty, z: 1.4 };
@@ -241,6 +244,7 @@
     if (!G.w) { ctx.fillStyle = '#06141c'; ctx.fillRect(0, 0, W, H); return; }
     adapt(ts);
     if (!G.last) G.last = ts; var dt = Math.min(ts - G.last, 250); G.last = ts;
+    M.use(G.w);
     if (G.started) {
       G.acc += dt * G.speed;
       while (G.acc >= DT && G.w.over < 0) { if (!G.tut || G.tut.i >= TUT.length - 1) G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); observe(); G.acc -= DT; }
@@ -261,7 +265,13 @@
       var cl = M.KIND[M.KIND_BY_ID[u.k]].cls, ok = M.passable(cl, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), M.isLow(w.tick));
       var o = n * 8; buf[o] = u.x / T; buf[o + 1] = u.y / T; buf[o + 2] = u.k; buf[o + 3] = u.owner; buf[o + 4] = u.hp / M.KIND[M.KIND_BY_ID[u.k]].hp; buf[o + 5] = ANG[u.id] || (u.owner ? 3.14 : 0); buf[o + 6] = ok ? 0 : 1; buf[o + 7] = (u.id * 2.399) % 6.283; n++;
     }
+    w.buildings.forEach(function (b) {
+      if (n >= 400) return; var o = n * 8, isL = b.type === 'light';
+      buf[o] = b.x / T; buf[o + 1] = b.y / T; buf[o + 2] = isL ? 5 : 6; buf[o + 3] = b.owner; buf[o + 4] = 1; buf[o + 5] = 0;
+      buf[o + 6] = isL ? 0 : ((w.tick < b.ready || !M.isLow(w.tick)) ? 1 : 0); buf[o + 7] = (b.id * 1.7) % 6.283; n++;
+    });
     var bm = G.bbuf || (G.bbuf = new Float32Array(300 * 8)), m = 0;
+    w.buildings.forEach(function (b) { if (b.type !== 'light' || m >= 296) return; var an = ts / 1000 * 0.9 + (b.owner ? 3.14 : 0), o2 = m * 8; bm[o2] = b.x / T; bm[o2 + 1] = b.y / T; bm[o2 + 2] = b.x / T + Math.cos(an) * 6.5; bm[o2 + 3] = b.y / T + Math.sin(an) * 6.5; bm[o2 + 4] = 0.22; bm[o2 + 5] = 0.2; bm[o2 + 6] = 0.1; bm[o2 + 7] = 7; m++; });
     for (i = 0; i < G.fx.length && m < 300; i++) {
       var f = G.fx[i], o2 = m * 8;
       if (f.k === 'shot') {
@@ -301,6 +311,7 @@
     // buildings
     w.buildings.forEach(function (b) {
       var s = toScr(b.x, b.y), c = b.owner ? COL.foe : COL.me;
+      if (GLM) { if (b.type === 'light') bar(s[0], s[1] - v.s * 1.6, v.s * 1.6, b.hp / 2200, c); else if (b.hp < 300) bar(s[0], s[1] - v.s * 0.8, v.s * 0.9, b.hp / 300, c); return; }
       if (b.type === 'light') {
         var r = v.s * 1.1; ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(s[0] + 4, s[1] + 6, r * 0.8, r * 0.4, 0, 0, 7); ctx.fill();
         ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.moveTo(s[0] - r * 0.5, s[1] + r * 0.6); ctx.lineTo(s[0] - r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.5, s[1] + r * 0.6); ctx.fill();
@@ -393,11 +404,11 @@
     if (w.stormStart > 0) { if (w.tick < w.stormStart) { var rem = (w.stormStart - w.tick) / 30; if (rem < 120) sw = ' · 風暴潮 ' + rem.toFixed(0) + ' 秒後來襲'; } else sw = ' · 風暴潮：燈塔持續受損'; }
     $('h-tide').textContent += sw;
     $('h-fill').style.width = (L / 10) + '%'; $('h-fill').style.background = low ? '#e8c46a' : '#4fa8e8';
-    var q = w.queues[0]; $('h-queue').textContent = q.length ? '生產中：' + q.map(function (e) { return { crab: '蟹甲', skiff: '浪板', kite: '風箏' }[e.kind]; }).join(' → ') : '';
-    var cnt = [0, 0, 0]; myUnits().forEach(function (u) { cnt[u.k]++; });
-    $('h-army').textContent = '蟹甲 ' + cnt[0] + ' · 浪板 ' + cnt[1] + ' · 風箏 ' + cnt[2] + ' · 已選 ' + selIds().length;
+    var q = w.queues[0]; $('h-queue').textContent = q.length ? '生產中：' + q.map(function (e) { return { crab: '蟹甲', skiff: '浪板', kite: '風箏', mortar: '砲甲', frigate: '巡防艦' }[e.kind]; }).join(' → ') : '';
+    var cnt = [0, 0, 0, 0, 0]; myUnits().forEach(function (u) { cnt[u.k]++; });
+    $('h-army').textContent = '蟹甲 ' + cnt[0] + ' · 浪板 ' + cnt[1] + ' · 風箏 ' + cnt[2] + ' · 砲甲 ' + cnt[3] + ' · 巡防艦 ' + cnt[4] + ' · 已選 ' + selIds().length;
     $('h-msg').textContent = G.msgT > 0 ? G.msg : (G.mode === 'build' ? '點選錨點' : G.mode === 'amove' ? '點選目標' : '');
-    ['crab', 'skiff', 'kite'].forEach(function (k) { var b = $('b-' + k); b.classList.toggle('off', w.pearls[0] < M.KIND[k].cost); var q0 = w.queues[0][0], cnt = w.queues[0].filter(function (e) { return e.kind === k; }).length; b.style.setProperty('--prog', (q0 && q0.kind === k ? (1 - q0.left / M.KIND[k].build) * 100 : 0) + '%'); b.setAttribute('data-q', cnt ? '×' + cnt : ''); });
+    ['crab', 'skiff', 'kite', 'mortar', 'frigate'].forEach(function (k) { var b = $('b-' + k); b.classList.toggle('off', w.pearls[0] < M.KIND[k].cost); var q0 = w.queues[0][0], cnt = w.queues[0].filter(function (e) { return e.kind === k; }).length; b.style.setProperty('--prog', (q0 && q0.kind === k ? (1 - q0.left / M.KIND[k].build) * 100 : 0) + '%'); b.setAttribute('data-q', cnt ? '×' + cnt : ''); });
   }
   window.__tl = { MUS: MUS, G: G, start: start, step: function (n) { while (n-- > 0 && G.w.over < 0) { if (!G.tut || G.tut.i >= TUT.length - 1) G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); } observe(); }, toScr: toScr, toMap: toMap };
   requestAnimationFrame(frame);

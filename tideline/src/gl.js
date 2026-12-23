@@ -34,9 +34,9 @@
   '  col=mix(col,col*vec3(.85,.92,1.1),1.-tide*.0);\n' +
   '  o=vec4(pow(col,vec3(.95)),1.); }';
   var VS_U = '#version 300 es\nin vec2 q; in vec2 pos; in vec4 a; in vec2 b; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float shadow; out vec2 v; flat out vec4 fa; flat out vec2 fb;\n' +
-  'void main(){ float ang=a.w; float c=cos(ang), s=sin(ang); float size=2.1; vec2 r=vec2(q.x*c-q.y*s, q.x*s+q.y*c); v=q; fa=a; fb=b;\n' +
-  '  vec2 wp=pos+r*size*.5+ (shadow>.5? vec2(.12,.18):vec2(0.)) + (a.x>1.5? vec2(0.,-.35):vec2(0.)) ;\n' +
-  '  if(shadow>.5 && a.x>1.5) wp=pos+r*size*.5+vec2(.3,.55);\n' +
+  'void main(){ float ang=a.w; float c=cos(ang), s=sin(ang); float size=a.x>5.5?2.6:(a.x>4.5?4.6:(a.x>2.5?2.7:2.1)); vec2 r=vec2(q.x*c-q.y*s, q.x*s+q.y*c); v=q; fa=a; fb=b;\n' +
+  '  vec2 wp=pos+r*size*.5+ (shadow>.5? vec2(.12,.18):vec2(0.)) + ((a.x>1.5&&a.x<2.5)? vec2(0.,-.35):vec2(0.)) ;\n' +
+  '  if(shadow>.5 && a.x>1.5 && a.x<2.5) wp=pos+r*size*.5+vec2(.3,.55);\n' +
   '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
   var FS_U = '#version 300 es\nprecision highp float;\nin vec2 v; flat in vec4 fa; flat in vec2 fb; uniform float shadow; uniform float time; out vec4 o;\n' +
   'float sdC(vec2 p,vec2 c,float r){ return length(p-c)-r; }\n' +
@@ -49,17 +49,25 @@
   '  if(kind<.5){ d=smn(sdE(p,vec2(.5,.42)), min(sdC(p,vec2(.66,.36),.13),sdC(p,vec2(.66,-.36),.13)), .12); d=smn(d,min(sdS(p,vec2(.3,.26),vec2(.58,.36),.06),sdS(p,vec2(.3,-.26),vec2(.58,-.36),.06)),.08);\n' +
   '    for(int i=0;i<3;i++){ float x=-.22+float(i)*.22; float sw=.1*sin(time*9.+ph+float(i)*2.1); d=min(d,min(sdS(p,vec2(x,.3),vec2(x+sw,.62),.045),sdS(p,vec2(x,-.3),vec2(x-sw,-.62),.045))); } }\n' +
   '  else if(kind<1.5){ float bow=abs(p.y)-.27*clamp((.78-p.x)/.95,0.,1.); d=max(bow,max(p.x-.78,-p.x-.6)); d=d-.05; }\n' +
-  '  else { float f=.55+.45*sin(time*13.+ph); d=sdE(p,vec2(.3,.13)); float w1=sdT(p,vec2(.22,.05),vec2(-.42,.92*f),vec2(-.1,.05)), w2=sdT(p,vec2(.22,-.05),vec2(-.42,-.92*f),vec2(-.1,-.05)); d=min(d,min(w1,w2)); d=min(d,sdS(p,vec2(-.1,0.),vec2(-.62,0.),.03)); }\n' +
+  '  else if(kind<2.5){ float f=.55+.45*sin(time*13.+ph); d=sdE(p,vec2(.3,.13)); float w1=sdT(p,vec2(.22,.05),vec2(-.42,.92*f),vec2(-.1,.05)), w2=sdT(p,vec2(.22,-.05),vec2(-.42,-.92*f),vec2(-.1,-.05)); d=min(d,min(w1,w2)); d=min(d,sdS(p,vec2(-.1,0.),vec2(-.62,0.),.03)); }\n' +
+  '  else if(kind<3.5){ d=min(max(abs(p.x+.02)-.5,abs(p.y)-.34)-.06, min(max(abs(p.x)-.55,abs(abs(p.y)-.42)-.1)-.03, sdS(p,vec2(.1,0.),vec2(.95,0.),.07))); }\n' +
+  '  else if(kind<4.5){ float bow=abs(p.y)-.32*clamp((1.0-p.x)/1.1,0.,1.); d=max(bow,max(p.x-1.0,-p.x-.85))-.05; }\n' +
+  '  else if(kind<5.5){ d=sdC(p,vec2(0.),.95); }\n' +
+  '  else { float an=atan(p.y,p.x); d=length(p)-.7-.05*cos(an*8.); }\n' +
   '  if(shadow>.5){ float s=smoothstep(.14,-.12,d); o=vec4(0.,0.,0.,s*.3); return; }\n' +
   '  vec3 col; float fill=smoothstep(aa,-aa,d); float rimv=smoothstep(.07,0.,abs(d+.035));\n' +
   '  vec3 L=normalize(vec3(-.4,-.5,.8)); vec3 n=normalize(vec3(p*.9, sqrt(max(.05,1.-dot(p,p)*.7)))); float lit=.55+.5*dot(n,L);\n' +
   '  if(kind<.5){ col=team*lit; col=mix(col,team*.45,smoothstep(.0,.18,-d)*0.0); float plates=smoothstep(.02,0.,abs(sdE(p+vec2(.1,0.),vec2(.3,.26))))*.35; col-=plates; col+=vec3(.9)*smoothstep(.04,0.,sdC(p,vec2(.3,.14),.05))+vec3(.9)*smoothstep(.04,0.,sdC(p,vec2(.3,-.14),.05)); }\n' +
   '  else if(kind<1.5){ col=mix(vec3(.82,.86,.9),team,smoothstep(.12,-.1,p.y*p.y*4.-.04)*0.0); col=vec3(.80,.84,.88)*lit; col=mix(col,team*lit,smoothstep(.07,.03,abs(p.y))); col=mix(col,team*1.2,smoothstep(.03,0.,sdC(p,vec2(-.18,0.),.15))); col=mix(col,vec3(.12,.2,.28),smoothstep(.03,0.,sdC(p,vec2(-.18,0.),.09))); }\n' +
-  '  else { col=team*lit*1.05; col=mix(col,vec3(1.),smoothstep(.03,0.,sdC(p,vec2(.12,0.),.06))); col+=team*.25*smoothstep(.3,-.2,sdS(p,vec2(-.1,.05),vec2(-.42,.5),.0)); }\n' +
+  '  else if(kind<2.5){ col=team*lit*1.05; col=mix(col,vec3(1.),smoothstep(.03,0.,sdC(p,vec2(.12,0.),.06))); col+=team*.25*smoothstep(.3,-.2,sdS(p,vec2(-.1,.05),vec2(-.42,.5),.0)); }\n' +
+  '  else if(kind<3.5){ col=mix(vec3(.45,.47,.5),team,smoothstep(.04,-.04,abs(p.x+.02)-.46))*lit; col=mix(col,vec3(.16,.17,.2),smoothstep(.03,0.,max(abs(p.x)-.55,abs(abs(p.y)-.42)-.1))); col=mix(col,vec3(.3,.32,.36),smoothstep(.03,0.,sdS(p,vec2(.1,0.),vec2(.95,0.),.07))); }\n' +
+  '  else if(kind<4.5){ col=mix(vec3(.62,.66,.7),team,smoothstep(.05,.0,abs(p.y)-.07))*lit; col=mix(col,vec3(.25,.28,.32),smoothstep(.03,0.,sdC(p,vec2(.35,0.),.17))+smoothstep(.03,0.,sdC(p,vec2(-.3,0.),.15))); col=mix(col,team,smoothstep(.03,0.,sdC(p,vec2(.35,0.),.08))); }\n' +
+  '  else if(kind<5.5){ float r=length(p); float an=atan(p.y,p.x); col=vec3(.62,.6,.55)*(.8+.3*lit); col=mix(col,team,smoothstep(.62,.58,r)*step(.5,r)); float st=step(0.,sin(an*6.)); col=mix(col,mix(vec3(.96,.95,.9),vec3(.85,.2,.2),st),smoothstep(.5,.46,r)); col=mix(col,vec3(1.,.93,.55),smoothstep(.2,.0,r)*(.8+.2*sin(time*3.))); }\n' +
+  '  else { float r=length(p); col=mix(vec3(.28,.34,.4),vec3(.4,.46,.52),lit-.4); col=mix(col,team,smoothstep(.06,.02,abs(r-.58))); float pc=smoothstep(.3,.0,r); vec3 pearl=vec3(.95,.97,1.); col=mix(col,mix(vec3(.3,.3,.34),pearl,1.-fb.x),pc); }\n' +
   '  col=mix(col,vec3(.02,.06,.1),smoothstep(.0,-.06,d)*0.0); col=mix(col,vec3(.02,.06,.1),smoothstep(-.07,-.015,d)); col+=vec3(.5)*rimv*.15;\n' +
   '  if(fb.x>.5){ float g=dot(col,vec3(.33)); col=mix(col,vec3(g),.5)*(.75+.2*sin(time*10.)); }\n' +
   '  float a=fill; vec3 outc=col;\n' +
-  '  if(kind>.5 && kind<1.5){ float fm=smoothstep(.45,.0,abs(p.y)/(.12+max(0.,-.6-p.x)*.45+.001))*smoothstep(-1.2,-.55,p.x)*step(p.x,-.5)*(.55+.45*sin(p.x*20.-time*11.+ph)); vec3 foam=vec3(.93,.98,1.); outc=mix(foam,col,fill); a=max(a,fm*.75*smoothstep(-1.2,-.7,p.x)); }\n' +
+  '  if((kind>.5 && kind<1.5)||(kind>3.5&&kind<4.5)){ float fm=smoothstep(.45,.0,abs(p.y)/(.12+max(0.,-.6-p.x)*.45+.001))*smoothstep(-1.2,-.55,p.x)*step(p.x,-.5)*(.55+.45*sin(p.x*20.-time*11.+ph)); vec3 foam=vec3(.93,.98,1.); outc=mix(foam,col,fill); a=max(a,fm*.75*smoothstep(-1.2,-.7,p.x)); }\n' +
   '  float glow=smoothstep(.5,0.,d)*.22*(kind>1.5?1.4:.8); outc=mix(team,outc,fill); a=max(a,glow*(1.-fill)); o=vec4(outc,a); }';
   var VS_B = '#version 300 es\nin vec2 q; in vec4 seg; in vec4 colr; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float width; out vec2 v; out vec4 cc;\n' +
   'void main(){ vec2 d=seg.zw-seg.xy; float L=length(d)+1e-4; vec2 dir=d/L, nor=vec2(-dir.y,dir.x); float wd=width*colr.a; vec2 wp=seg.xy+dir*(q.x*(L+wd)-wd*.5)+nor*q.y*wd; v=q; cc=colr;\n' +
@@ -72,17 +80,21 @@
   function init(canvas, M) {
     var gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) return null;
-    var N = M.N, S = 128, hd = new Uint8Array(S * S), tmp = new Float32Array(S * S), i, x, y;
-    var HV = [0, 0.5, 1];
-    for (y = 0; y < S; y++) for (x = 0; x < S; x++) tmp[y * S + x] = HV[M.terrain[((y / 2) | 0) * N + ((x / 2) | 0)]];
-    for (var pass = 0; pass < 3; pass++) { // blur so coastlines are smooth
-      var nx = new Float32Array(S * S);
-      for (y = 0; y < S; y++) for (x = 0; x < S; x++) { var s = 0, c = 0; for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) { var X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= S || Y >= S) continue; s += tmp[Y * S + X]; c++; } nx[y * S + x] = s / c; }
-      tmp = nx;
+    var N = M.N, S = 128, hd = new Uint8Array(S * S), i, x, y;
+    function buildHeight() {
+      var tmp = new Float32Array(S * S), HV = [0, 0.5, 1];
+      for (y = 0; y < S; y++) for (x = 0; x < S; x++) tmp[y * S + x] = HV[M.terrain[((y / 2) | 0) * N + ((x / 2) | 0)]];
+      for (var pass = 0; pass < 3; pass++) {
+        var nx = new Float32Array(S * S);
+        for (y = 0; y < S; y++) for (x = 0; x < S; x++) { var sm = 0, c = 0; for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) { var X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= S || Y >= S) continue; sm += tmp[Y * S + X]; c++; } nx[y * S + x] = sm / c; }
+        tmp = nx;
+      }
+      for (i = 0; i < S * S; i++) hd[i] = Math.max(0, Math.min(255, Math.round(tmp[i] * 255)));
     }
-    for (i = 0; i < S * S; i++) hd[i] = Math.max(0, Math.min(255, Math.round(tmp[i] * 255)));
+    buildHeight();
     var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, S, S, 0, gl.RED, gl.UNSIGNED_BYTE, hd);
+    function upload() { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, S, S, 0, gl.RED, gl.UNSIGNED_BYTE, hd); }
+    upload();
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     var pw = prog(gl, VS_Q, FS_WORLD), pu = prog(gl, VS_U, FS_U), pb = prog(gl, VS_B, FS_B);
@@ -129,7 +141,7 @@
         gl.vertexAttribDivisor(sg, 0); gl.vertexAttribDivisor(cl, 0);
       }
     }
-    return { draw: draw, gl: gl };
+    return { draw: draw, gl: gl, setMap: function () { buildHeight(); upload(); } };
   }
   window.TLGL = { init: init };
 })();

@@ -4,54 +4,61 @@
   const N = 64, T = 1000; // 64x64 tiles of 1000 milli-units
   const DEEP = 0, SHOAL = 1, LAND = 2;
 
-  // ---- terrain: constant, point-symmetric, seed independent ----
-  const terrain = new Uint8Array(N * N);
-  function disc(cx, cy, r, v) {
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const dx = x - cx, dy = y - cy;
-      if (dx * dx + dy * dy <= r * r && terrain[y * N + x] < v) terrain[y * N + x] = v;
-    }
-  }
-  function strip(x0, y0, x1, y1, half) { // shoal bridge, integer stepping
-    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-    for (let i = 0; i <= steps; i++) {
-      const cx = x0 + Math.trunc(((x1 - x0) * i) / steps), cy = y0 + Math.trunc(((y1 - y0) * i) / steps);
-      for (let dy = -half; dy <= half; dy++) for (let dx = -half; dx <= half; dx++) {
-        const x = cx + dx, y = cy + dy;
-        if (x >= 0 && y >= 0 && x < N && y < N && terrain[y * N + x] === DEEP) terrain[y * N + x] = SHOAL;
-      }
-    }
-  }
-  (function build() {
-    const isl = [[14, 50, 9], [32, 32, 5], [49, 13, 9], [14, 18, 5], [49, 45, 5]];
-    for (const [x, y, r] of isl) { disc(x, y, r + 3, SHOAL); }
-    for (const [x, y, r] of isl) { disc(x, y, r, LAND); }
-    strip(14, 50, 32, 32, 1); strip(32, 32, 49, 13, 1);
-    strip(14, 50, 14, 18, 1); strip(49, 13, 49, 45, 1);
-    strip(14, 18, 32, 32, 1); strip(32, 32, 49, 45, 1);
-  })();
-  const LIGHT = [{ tx: 20, ty: 44 }, { tx: 43, ty: 19 }]; // coastal: skiffs can siege them at high tide, crabs walk to them at low tide
-  const ANCHORS = [ // index i and 5-i are mirror images
-    { tx: 22, ty: 41 }, { tx: 13, ty: 36 }, { tx: 30, ty: 25 },
-    { tx: 33, ty: 38 }, { tx: 50, ty: 27 }, { tx: 41, ty: 22 },
+  // ---- maps: constant, point-symmetric, seed independent. w.map picks one (default 0). ----
+  const MAP_DEFS = [
+    { name: '群島', isl: [[14, 50, 9], [32, 32, 5], [49, 13, 9], [14, 18, 5], [49, 45, 5]],
+      bridges: [[14, 50, 32, 32], [32, 32, 49, 13], [14, 50, 14, 18], [49, 13, 49, 45], [14, 18, 32, 32], [32, 32, 49, 45]],
+      light: [[20, 44], [43, 19]], anchors: [[22, 41], [13, 36], [30, 25], [33, 38], [50, 27], [41, 22]] },
+    { name: '海峽', isl: [[13, 13, 8], [50, 50, 8], [50, 14, 5], [13, 49, 5], [32, 32, 4], [32, 12, 3], [31, 51, 3]],
+      bridges: [[13, 13, 32, 12], [32, 12, 50, 14], [13, 13, 13, 49], [50, 50, 50, 14], [50, 50, 31, 51], [31, 51, 13, 49], [13, 13, 32, 32], [32, 32, 50, 50]],
+      light: [[18, 18], [45, 45]], anchors: [[22, 12], [13, 30], [28, 20], [40, 13], [23, 50], [35, 43], [50, 33], [41, 51]] },
   ];
-  for (let i = 0; i < N * N; i++) { // enforce exact point symmetry (fairness)
-    const m = (N - 1 - ((i / N) | 0)) * N + (N - 1 - (i % N));
-    const v = Math.max(terrain[i], terrain[m]); terrain[i] = v; terrain[m] = v;
+  function makeMap(def) {
+    const terrain = new Uint8Array(N * N);
+    const disc = (cx, cy, r, v) => {
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy <= r * r && terrain[y * N + x] < v) terrain[y * N + x] = v;
+      }
+    };
+    const strip = (x0, y0, x1, y1, half) => { // shoal bridge, integer stepping
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let i = 0; i <= steps; i++) {
+        const cx = x0 + Math.trunc(((x1 - x0) * i) / steps), cy = y0 + Math.trunc(((y1 - y0) * i) / steps);
+        for (let dy = -half; dy <= half; dy++) for (let dx = -half; dx <= half; dx++) {
+          const x = cx + dx, y = cy + dy;
+          if (x >= 0 && y >= 0 && x < N && y < N && terrain[y * N + x] === DEEP) terrain[y * N + x] = SHOAL;
+        }
+      }
+    };
+    for (const [x, y, r] of def.isl) disc(x, y, r + 3, SHOAL);
+    for (const [x, y, r] of def.isl) disc(x, y, r, LAND);
+    for (const [x0, y0, x1, y1] of def.bridges) strip(x0, y0, x1, y1, 1);
+    const LIGHT = def.light.map(([tx, ty]) => ({ tx, ty })), ANCHORS = def.anchors.map(([tx, ty]) => ({ tx, ty }));
+    for (let i = 0; i < N * N; i++) { // enforce exact point symmetry (fairness)
+      const m = (N - 1 - ((i / N) | 0)) * N + (N - 1 - (i % N));
+      const v = Math.max(terrain[i], terrain[m]); terrain[i] = v; terrain[m] = v;
+    }
+    for (const a of ANCHORS) terrain[a.ty * N + a.tx] = SHOAL;
+    for (const l of LIGHT) terrain[l.ty * N + l.tx] = LAND;
+    return { name: def.name, terrain, LIGHT, ANCHORS };
   }
-  for (const a of ANCHORS) terrain[a.ty * N + a.tx] = SHOAL;
-  for (const l of LIGHT) terrain[l.ty * N + l.tx] = LAND;
+  const MAPS = MAP_DEFS.map(makeMap);
+  let CUR = MAPS[0], terrain = CUR.terrain, LIGHT = CUR.LIGHT, ANCHORS = CUR.ANCHORS;
+  function use(w) { const m = MAPS[(w && w.map) || 0]; if (m !== CUR) { CUR = m; terrain = m.terrain; LIGHT = m.LIGHT; ANCHORS = m.ANCHORS; } return m; }
 
   // class: 0 ground (crab), 1 water (skiff), 2 air (kite)
   const KIND = {
     crab:  { id: 0, cls: 0, hp: 180, dmg: 14, range: 1400, cd: 18, speed: 90,  cost: 60, build: 150 },
     skiff: { id: 1, cls: 1, hp: 110, dmg: 11, range: 2500, cd: 15, speed: 150, cost: 70, build: 150 },
     kite:  { id: 2, cls: 2, hp: 60,  dmg: 7,  range: 3200, cd: 12, speed: 130, cost: 80, build: 120 },
+    mortar:  { id: 3, cls: 0, hp: 90,  dmg: 26, range: 4200, cd: 55, speed: 60,  cost: 90,  build: 200 }, // ground artillery, strong vs buildings, cannot hit air
+    frigate: { id: 4, cls: 1, hp: 240, dmg: 20, range: 3000, cd: 25, speed: 100, cost: 120, build: 220 }, // heavy ship, cannot hit air
   };
-  const KIND_BY_ID = ['crab', 'skiff', 'kite'];
+  const KIND_BY_ID = ['crab', 'skiff', 'kite', 'mortar', 'frigate'];
   // damage percent [attacker kind][defender kind]; 0 = cannot hit
-  const MULT = [[100, 150, 0], [100, 100, 200], [150, 70, 100]];
-  const BUILD_MULT = [100, 100, 60];
+  const MULT = [[100, 150, 0, 100, 100], [100, 100, 200, 100, 60], [150, 70, 100, 150, 150], [100, 100, 0, 100, 100], [100, 100, 0, 100, 100]];
+  const BUILD_MULT = [100, 100, 60, 200, 100];
   const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 2200, NODE_PEARLS = 2400;
   // Storm surge (sudden death): from STORM_START both lighthouses take damage that ramps up. Off with create(seed,{match:true,storm:0}).
   const STORM_START = 16200, STORM_BASE = 2, STORM_RAMP_TICKS = 300; // 9 min; 2 hp/s, +1 hp/s every 10 s
@@ -81,6 +88,7 @@
     return -1;
   }
   function flowFor(w, cls, tx, ty, low) {
+    use(w);
     let c = caches.get(w);
     if (!c) { c = new Map(); caches.set(w, c); }
     const key = cls + '|' + tx + '|' + ty + '|' + (low ? 1 : 0);
@@ -134,6 +142,7 @@
   }
 
   function setup(w) {
+    use(w);
     w.match = true; w.over = -1; w.winner = -1;
     w.stormStart = w.stormStart === undefined ? STORM_START : w.stormStart;
     w.pearls = [200, 200]; w.earned = [200, 200]; w.spent = [0, 0];
@@ -161,6 +170,7 @@
   function distSq(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
 
   function applyCmd(w, c) {
+    use(w);
     const p = c.p === 1 ? 1 : 0;
     if (c.type === 'train') {
       const k = KIND[c.kind]; if (!k || w.over >= 0) return;
@@ -191,6 +201,7 @@
   }
 
   function step(w) {
+    use(w);
     for (const c of w.queue) { w.cmdLog.push(c); applyCmd(w, c); }
     w.queue.length = 0;
     const low = isLow(w.tick);
@@ -335,13 +346,14 @@
   }
 
   function hashExtra(w, mix) {
-    mix(w.stormStart); mix(w.over); mix(w.winner); mix(w.pearls[0]); mix(w.pearls[1]); mix(w.earned[0]); mix(w.earned[1]); mix(w.spent[0]); mix(w.spent[1]);
+    mix(w.stormStart); mix(w.map || 0); mix(w.over); mix(w.winner); mix(w.pearls[0]); mix(w.pearls[1]); mix(w.earned[0]); mix(w.earned[1]); mix(w.spent[0]); mix(w.spent[1]);
     for (const u of w.units) { mix(u.k); mix(u.cd); mix(u.ord); mix(u.tgt); }
     for (const b of w.buildings) { mix(b.id); mix(b.owner); mix(b.hp); mix(b.cd); mix(b.ready); }
     for (const n of w.nodes) { mix(n.left); mix(n.owner); mix(n.bid); mix(n.gathered); }
     for (const q of w.queues) { mix(q.length); for (const e of q) { mix(KIND[e.kind].id); mix(e.left); } }
   }
   function invariants(w) {
+    use(w);
     const bad = [];
     for (let p = 0; p < 2; p++) {
       if (w.earned[p] - w.spent[p] !== w.pearls[p]) bad.push('pearl conservation p' + p);
@@ -355,5 +367,6 @@
     return bad;
   }
 
-  TL.match = { STORM_START, N, T, terrain, LIGHT, ANCHORS, KIND, KIND_BY_ID, MULT, RIG_COST, passable, isLow, setup, step, applyCmd, hashExtra, invariants, nearestPassable, flowFor, LAND, SHOAL, DEEP };
+  TL.match = { STORM_START, N, T, MAPS, use, KIND, KIND_BY_ID, MULT, RIG_COST, passable, isLow, setup, step, applyCmd, hashExtra, invariants, nearestPassable, flowFor, LAND, SHOAL, DEEP };
+  for (const k of ['terrain', 'LIGHT', 'ANCHORS']) Object.defineProperty(TL.match, k, { get: () => ({ terrain, LIGHT, ANCHORS })[k] });
 })(globalThis);

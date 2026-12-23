@@ -7,7 +7,7 @@
   const PRESET = {
     easy:   { strat: 'crab',     every: 90, wave: 12, tideAware: false, rigs: 1 },
     normal: { strat: 'adaptive', every: 60, wave: 9,  tideAware: false, rigs: 2 },
-    hard:   { strat: 'adaptive', every: 30, wave: 10, tideAware: true,  rigs: 3, power: 1.1, queue: 3, patience: 5400, rally: true, mix: true },
+    hard:   { strat: 'adaptive', every: 30, wave: 10, tideAware: true,  rigs: 3, power: 1.1, queue: 3, patience: 5400, rally: true, mix: true, siege: true },
     crab:   { strat: 'crab',  every: 60, wave: 9, tideAware: true, rigs: 2 },
     skiff:  { strat: 'skiff', every: 60, wave: 9, tideAware: false, rigs: 2 },
     kite:   { strat: 'kite',  every: 60, wave: 9, tideAware: false, rigs: 2 },
@@ -39,20 +39,21 @@
       bot.attacking = false;
     }
 
-    // 2. economy: claim nearest free anchors, need a unit nearby
+    // 2. economy: claim nearest free anchors, need a unit nearby. A scout that cannot get close is abandoned and that anchor skipped for a while.
     const myRigs = w.nodes.filter((n) => n.owner === p).length;
+    if (w.tick % 3600 < c.every) bot.bad = {};
+    bot.bad = bot.bad || {};
     if (!threat.length && myRigs < c.rigs && w.pearls[p] >= m.RIG_COST) {
       const free = m.ANCHORS.map((a, i) => ({ a, i, d: (a.tx - home.tx) ** 2 + (a.ty - home.ty) ** 2 }))
-        .filter((o) => w.nodes[o.i].owner < 0 && w.nodes[o.i].left > 0).sort((x, y) => x.d - y.d || x.i - y.i);
+        .filter((o) => w.nodes[o.i].owner < 0 && w.nodes[o.i].left > 0 && !bot.bad[o.i]).sort((x, y) => x.d - y.d || x.i - y.i);
       if (free.length) {
         const o = free[0], ax = o.a.tx * m.T + 500, ay = o.a.ty * m.T + 500;
         const near = mine.find((u) => (u.x - ax) ** 2 + (u.y - ay) ** 2 <= 3400 * 3400);
-        if (near) send({ type: 'build', anchor: o.i });
-        else {
-          // send one unit that can reach the anchor
-          const scout = mine.filter((u) => u.k === 2 || m.passable(m.KIND[m.KIND_BY_ID[u.k]].cls, o.a.ty * m.N + o.a.tx, low)).sort((x, y) => x.id - y.id)[0];
-          if (scout && !bot.scout) { send({ type: 'move', ids: [scout.id], x: ax, y: ay }); bot.scout = scout.id; }
-          else if (scout && bot.scout && !mine.some((u) => u.id === bot.scout)) bot.scout = 0;
+        if (near) { send({ type: 'build', anchor: o.i }); bot.scout = 0; }
+        else if (bot.scout && w.tick - bot.scoutT > 900) { bot.bad[o.i] = true; bot.scout = 0; }
+        else if (!bot.scout || !mine.some((u) => u.id === bot.scout)) {
+          const pick = mine.filter((u) => u.ord !== 2).sort((x, y) => (x.k === 2) - (y.k === 2) || x.id - y.id)[0];
+          if (pick) { send({ type: 'move', ids: [pick.id], x: ax, y: ay }); bot.scout = pick.id; bot.scoutT = w.tick; }
         }
       }
     }
@@ -60,21 +61,31 @@
     // 3. production
     let kind = c.strat;
     if (kind === 'adaptive') {
-      const cnt = [0, 0, 0]; for (const u of theirs) cnt[u.k]++;
-      const big = cnt.indexOf(Math.max(...cnt));
-      kind = Math.max(...cnt) === 0 ? 'crab' : ['kite', 'crab', 'skiff'][big]; // counters: kite>crab, crab>skiff, skiff>kite
+      const cnt = [0, 0, 0, 0, 0]; for (const u of theirs) cnt[u.k]++;
+      // counters: kite beats crab, mortar and frigate; crab beats skiff; skiff beats kite
+      const grp = [cnt[0] + cnt[3] + cnt[4], cnt[1], cnt[2]]; // enemy ground+heavy, skiffs, kites (same order as the original tie-breaks)
+      const threat3 = [cnt[1], cnt[2], grp[0]]; // pressure that crab, skiff, kite should answer
+      const big = grp.indexOf(Math.max(...grp));
+      kind = Math.max(...grp) === 0 ? 'crab' : ['kite', 'crab', 'skiff'][big];
       if (c.mix) { // aim my composition at the counter-mix of what the enemy fields, counting units already queued
-        const have = [0, 0, 0]; for (const u of mine) have[u.k]++; for (const q of w.queues[p]) have[m.KIND[q.kind].id]++;
-        const tot = cnt[0] + cnt[1] + cnt[2];
+        const have = [0, 0, 0]; for (const u of mine) if (u.k < 3) have[u.k]++; for (const q of w.queues[p]) if (m.KIND[q.kind].id < 3) have[m.KIND[q.kind].id]++;
+        const tot = cnt[0] + cnt[1] + cnt[2] + cnt[3] + cnt[4];
         if (tot > 0) {
-          const want = [cnt[1] / tot, cnt[2] / tot, cnt[0] / tot]; // crab counters skiff, skiff counters kite, kite counters crab
+          const want = [cnt[1] / tot, cnt[2] / tot, threat3[2] / tot];
           const ht = have[0] + have[1] + have[2] + 1;
           let bestK = 0, bestGap = -9; for (let k = 0; k < 3; k++) { const gap = want[k] - have[k] / ht; if (gap > bestGap) { bestGap = gap; bestK = k; } }
           kind = m.KIND_BY_ID[bestK];
         }
       }
     }
-    if (w.queues[p].length < (c.queue || 2) && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
+    if (c.siege) { // specialists: a couple of mortars once the army exists, a frigate or two against fleets without air cover
+      const nM = mine.filter((u) => u.k === 3).length + w.queues[p].filter((q) => q.kind === 'mortar').length, nF = mine.filter((u) => u.k === 4).length + w.queues[p].filter((q) => q.kind === 'frigate').length;
+      const eAir = theirs.filter((u) => u.k === 2).length;
+      if (mine.length >= 8 && nM < 1) kind = 'mortar'; else if (theirs.length >= 6 && eAir === 0 && nF < 1) kind = 'frigate';
+    }
+    // keep pearls in reserve for a rig while one is still wanted, otherwise greedy training starves the economy
+    const wantRig = myRigs < c.rigs && w.nodes.some((n, i) => n.owner < 0 && n.left > 0 && !bot.bad[i]) && !threat.length;
+    if (w.queues[p].length < (c.queue || 2) && w.pearls[p] >= m.KIND[kind].cost + (wantRig && w.tick > 900 ? m.RIG_COST : 0)) send({ type: 'train', kind });
 
     // 4. attack waves
     const army = mine.filter((u) => u.ord !== 1 || (bot.staged && c.rally));

@@ -2,8 +2,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const TL = require('../test/load.js');
 require('../ai/bot.js');
-export function playMatch(seed, cfgA, cfgB, maxTicks = 45000, check = 0) {
-  const w = TL.sim.create(seed, { match: true });
+export function playMatch(seed, cfgA, cfgB, maxTicks = 45000, check = 0, map = +(process.env.TL_MAP || 0)) {
+  const w = TL.sim.create(seed, { match: true, map });
   const bots = [TL.bot.make(0, cfgA, seed), TL.bot.make(1, cfgB, seed)];
   while (w.tick < maxTicks && w.over < 0) {
     for (const b of bots) TL.bot.think(w, b);

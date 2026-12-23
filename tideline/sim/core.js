@@ -9,6 +9,8 @@
     crab: { speed: 120, hp: 100 },
     skiff: { speed: 220, hp: 60 },
     kite: { speed: 180, hp: 40 },
+    mortar: { speed: 60, hp: 90 },
+    frigate: { speed: 100, hp: 240 },
   };
 
   function create(seed, opts) {
@@ -18,7 +20,7 @@
       rng: TL.rng.make(seed), nextId: 1,
       units: [], spawned: 0, dead: 0, cmdLog: [], queue: [],
     };
-    if (opts.match) { if (opts.storm !== undefined) w.stormStart = opts.storm; TL.match.setup(w); return w; }
+    if (opts.match) { if (opts.storm !== undefined) w.stormStart = opts.storm; if (opts.map) w.map = opts.map; TL.match.setup(w); return w; }
     const n = opts.units === undefined ? 24 : opts.units;
     for (let i = 0; i < n; i++) {
       const kinds = Object.keys(UNIT_KINDS);

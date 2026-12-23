@@ -59,3 +59,9 @@ Done = milestones M0..M7 in the plan, each with exit gates in `spec/acceptance.j
 - Desktop browser flow: `node test/ui.mjs <abs path to out/tideline.html> <screenshot dir>` (scripted human with real mouse/keyboard events).
 - Tournament: `node tools/match.mjs hard easy 20`.
 - Build: `TL_VERSION=x node tools/build.mjs`.
+
+## Update: v5 (maps + units), verified
+- 2 maps (0 群島, 1 海峽), 2 new units (mortar, frigate), lighthouse/rig drawn in GL.
+- 200-match tournaments: map0 hard-hard median 10.48 min, max 12.25, p0 0.51, hard>normal 0.855, strategies crab .43/skiff .57/kite .50. map1 median 10.58, max 12.25, p0 0.60 (edge of 0.40..0.60), hard>normal 0.835, strategies .48/.52/.50. spec/ untouched.
+- Browser flows ui/touch/tutorial/audio all pass. Unverified: real GPU perf, audio taste, hand feel.
+- Next (user feedback, priority): true 3D renderer (single-file, no CDN), then design review for deeper tide tactics. Sim stays untouched.
