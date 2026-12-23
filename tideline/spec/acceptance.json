@@ -2,19 +2,88 @@
   "schema": 1,
   "note": "Frozen acceptance criteria. Change only in a commit whose message starts with 'spec:' and touches nothing else.",
   "M0": {
-    "determinism": {"seeds": [1, 7, 12345], "runs_per_seed": 3, "ticks": 6000, "rule": "all hashes for a seed identical"},
-    "replay": {"rule": "re-running recorded command log reproduces the final hash"},
-    "snapshot": {"rule": "snapshot at mid-run, restore, continue: final hash equals uninterrupted run"},
-    "fuzz": {"ticks": 10000, "rule": "random commands never throw; invariants hold every 50 ticks"},
-    "invariants": ["no NaN or non-integer positions", "positions inside map", "unit count = spawned - dead", "tide level is a pure function of tick", "no unit obeys a lower-priority source over a higher one within lock window"],
-    "build": {"rule": "two builds are byte-identical; output script passes syntax check"}
+    "determinism": {
+      "seeds": [
+        1,
+        7,
+        12345
+      ],
+      "runs_per_seed": 3,
+      "ticks": 6000,
+      "rule": "all hashes for a seed identical"
+    },
+    "replay": {
+      "rule": "re-running recorded command log reproduces the final hash"
+    },
+    "snapshot": {
+      "rule": "snapshot at mid-run, restore, continue: final hash equals uninterrupted run"
+    },
+    "fuzz": {
+      "ticks": 10000,
+      "rule": "random commands never throw; invariants hold every 50 ticks"
+    },
+    "invariants": [
+      "no NaN or non-integer positions",
+      "positions inside map",
+      "unit count = spawned - dead",
+      "tide level is a pure function of tick",
+      "no unit obeys a lower-priority source over a higher one within lock window"
+    ],
+    "build": {
+      "rule": "two builds are byte-identical; output script passes syntax check"
+    }
   },
-  "tide": {"period_ticks": 2700, "tick_hz": 30, "note": "90 s cycle at 30 ticks/s; level 0..1000, 1000 = high tide"},
+  "tide": {
+    "period_ticks": 2700,
+    "tick_hz": 30,
+    "note": "90 s cycle at 30 ticks/s; level 0..1000, 1000 = high tide"
+  },
   "experience_targets": {
-    "match_length_minutes_median": [8, 14],
+    "match_length_minutes_median": [
+      8,
+      14
+    ],
     "max_match_minutes": 25,
     "lazy_bot_commands_per_min_max": 20,
-    "strategy_winrate_range": [0.35, 0.65],
+    "strategy_winrate_range": [
+      0.35,
+      0.65
+    ],
     "first_command_seconds_max": 10
+  },
+  "M1": {
+    "pathing": {
+      "rule": "ground units cannot enter shoal tiles at high tide and can at low tide; skiffs the reverse; kites everywhere"
+    },
+    "stranded": {
+      "rule": "a ground unit caught on a flooded tile is slowed, cannot attack, and moves to the nearest passable tile"
+    },
+    "determinism": {
+      "rule": "match-mode worlds pass the same determinism, replay and snapshot gates as M0"
+    }
+  },
+  "M2": {
+    "conservation": {
+      "rule": "pearls earned - pearls spent = pearls held, per player, every 50 ticks; node pearls + gathered = initial"
+    },
+    "rock_paper_scissors": {
+      "rule": "kite beats crab, crab beats skiff, skiff beats kite in equal-cost 1v1 group fights"
+    },
+    "tide_gating": {
+      "rule": "rigs gather only at low tide"
+    },
+    "win": {
+      "rule": "a match ends when a lighthouse is destroyed; winner is the other player"
+    }
+  },
+  "M3": {
+    "matches": {
+      "seeds": 20,
+      "max_ticks": 45000,
+      "rule": "every bot-vs-bot match ends with a winner before max_ticks, no exceptions, invariants hold"
+    },
+    "difficulty": {
+      "rule": "hard bot beats easy bot in at least 80% of 20 matches"
+    }
   }
 }
