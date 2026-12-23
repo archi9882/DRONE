@@ -32,6 +32,11 @@ Done = milestones M0..M7 in the plan, each with exit gates in `spec/acceptance.j
 - Tutorial = `start('tutorial')`: 8 steps, each completes from real game state (select, move, tide flip at x4 speed, train, rig, kite, attack-move); the enemy bot stays idle until the last step; storm off.
 - Feedback: camera shake on lighthouse hits and unit deaths, death bursts, hit sparks, additive beams.
 
+- Polish round (v4): new unit models in the unit shader (crab legs and claws animated, skiff hull with wake foam, kite wings flapping), traveling bolts with muzzle flash, death bursts with glow, day/night tint driven by the tide, HUD production progress and queue counts, tide bar threshold marker.
+- Adaptive music (`musicTick` in `src/ui.js`): pad always; bass, arpeggio and percussion fade in as combat intensity rises (shots, lighthouse hits, storm); scale switches with the tide (low tide warm D-dorian-like, high tide cool lydian-like); shots are stereo-panned and quieter off-screen. `test/audio.mjs` verifies the layer logic only; nobody has listened to it.
+- Hard bot got a rally step (gathers at a staging point, attacks together) and a composition mix that targets the counter-mix of the enemy army. Hard beats normal 0.865 over 200 matches (was 0.65).
+- Bug found while polishing: the unit shader read the 'stranded' flag from the angle attribute; unit vertex buffer stride is now 8 floats.
+
 ## What Didn't Work
 - First determinism test only compared the final hash. A deliberate `Math.random` mutation slipped past it (a perturbed position was snapped back). Fixed by comparing a hash trace every 100 ticks; mutation is now caught (3 tests fail). Mutation check was done by hand, not yet automated.
 
@@ -40,14 +45,15 @@ Done = milestones M0..M7 in the plan, each with exit gates in `spec/acceptance.j
 - Single hard-vs-normal and hard-vs-hard are about even and side-biased (8/12, 10/10 over 20 seeds): the 'hard' preset is not clearly stronger than 'normal'. Match length median is about 5 min, below the 8-14 min target. Both are M4 work, currently NOT met.
 
 ## Next Steps
-1. M4 result with storm surge and tie fix (200 matches, `node tools/tournament.mjs 200`): ALL PASS. Hard-vs-hard median 10.83 min, max 12.25, 0 unfinished; side bias 0.545; hard beats normal 0.650 (exactly on the 0.65 limit, so fragile); strategy mean win rates crab 0.385 / skiff 0.617 / kite 0.497. Before the storm rule the length criterion FAILED: of 200 hard-vs-hard matches 79 did not finish inside 25 min (stalemates); the finished ones have median 8.2 min. Bottleneck: both hard bots turtle (power rule + lighthouse turret + overlapping defenders) and waves arrive piecemeal. The 3-round budget is spent, so no more blind tuning. (historical) Candidate fixes considered: (a) sudden-death rule, e.g. after 15 min a rising storm surge makes lighthouses take extra damage; (b) bots rally and attack together instead of amove streams; (c) drop the lighthouse turret damage and raise lighthouse HP; (d) accept a draw-by-score result at 25 min.
-2. Hard-vs-normal margin is thin (0.65); the kite-vs-skiff pairing is lopsided (skiff always wins). Revisit when adding units. Automate the mutation check (inject nondeterminism, expect gate to fail).
+1. M4 result with storm surge and tie fix (200 matches, `node tools/tournament.mjs 200`): ALL PASS. Hard-vs-hard median 10.83 min, max 12.25, 0 unfinished; side bias 0.545; hard beats normal 0.865 after the bot rally/mix improvement (was exactly 0.65); strategy mean win rates crab 0.385 / skiff 0.617 / kite 0.497. Before the storm rule the length criterion FAILED: of 200 hard-vs-hard matches 79 did not finish inside 25 min (stalemates); the finished ones have median 8.2 min. Bottleneck: both hard bots turtle (power rule + lighthouse turret + overlapping defenders) and waves arrive piecemeal. The 3-round budget is spent, so no more blind tuning. (historical) Candidate fixes considered: (a) sudden-death rule, e.g. after 15 min a rising storm surge makes lighthouses take extra damage; (b) bots rally and attack together instead of amove streams; (c) drop the lighthouse turret damage and raise lighthouse HP; (d) accept a draw-by-score result at 25 min.
+2. The kite-vs-skiff pairing is lopsided (skiff always wins). Revisit when adding units. Automate the mutation check (inject nondeterminism, expect gate to fail).
 3. Visual/audio pass: bloom, better unit models and animation, better audio mix, lighthouse and rig rendering in GL.
 4. Second and third map, more units, a second faction. (Tutorial exists: 8 steps.)
 5. Not verified: human feel, real audio output (only that no errors occur), performance on real GPUs. Visuals are prototype-grade, nowhere near 3A.
 
 ## How to run
 - Tests: `cd tideline && node --test test/m0.test.js test/build.test.js test/m1m3.test.js test/sep.test.js test/storm.test.js` (25 tests).
+- Audio logic: `node test/audio.mjs <abs path to out/tideline.html>` (5 checks).
 - Tutorial flow: `node test/tutorial.mjs <abs path to out/tideline.html> <dir>` (12 checks).
 - Touch flow: `node test/touch.mjs <abs path to out/tideline.html> <dir>` (iPhone 13 emulation with real touch events via CDP; 14 checks).
 - Desktop browser flow: `node test/ui.mjs <abs path to out/tideline.html> <screenshot dir>` (scripted human with real mouse/keyboard events).

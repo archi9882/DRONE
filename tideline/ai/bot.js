@@ -7,7 +7,7 @@
   const PRESET = {
     easy:   { strat: 'crab',     every: 90, wave: 12, tideAware: false, rigs: 1 },
     normal: { strat: 'adaptive', every: 60, wave: 9,  tideAware: false, rigs: 2 },
-    hard:   { strat: 'adaptive', every: 30, wave: 10, tideAware: true,  rigs: 3, power: 1.1, queue: 3, patience: 5400 },
+    hard:   { strat: 'adaptive', every: 30, wave: 10, tideAware: true,  rigs: 3, power: 1.1, queue: 3, patience: 5400, rally: true, mix: true },
     crab:   { strat: 'crab',  every: 60, wave: 9, tideAware: true, rigs: 2 },
     skiff:  { strat: 'skiff', every: 60, wave: 9, tideAware: false, rigs: 2 },
     kite:   { strat: 'kite',  every: 60, wave: 9, tideAware: false, rigs: 2 },
@@ -63,23 +63,39 @@
       const cnt = [0, 0, 0]; for (const u of theirs) cnt[u.k]++;
       const big = cnt.indexOf(Math.max(...cnt));
       kind = Math.max(...cnt) === 0 ? 'crab' : ['kite', 'crab', 'skiff'][big]; // counters: kite>crab, crab>skiff, skiff>kite
+      if (c.mix) { // aim my composition at the counter-mix of what the enemy fields, counting units already queued
+        const have = [0, 0, 0]; for (const u of mine) have[u.k]++; for (const q of w.queues[p]) have[m.KIND[q.kind].id]++;
+        const tot = cnt[0] + cnt[1] + cnt[2];
+        if (tot > 0) {
+          const want = [cnt[1] / tot, cnt[2] / tot, cnt[0] / tot]; // crab counters skiff, skiff counters kite, kite counters crab
+          const ht = have[0] + have[1] + have[2] + 1;
+          let bestK = 0, bestGap = -9; for (let k = 0; k < 3; k++) { const gap = want[k] - have[k] / ht; if (gap > bestGap) { bestGap = gap; bestK = k; } }
+          kind = m.KIND_BY_ID[bestK];
+        }
+      }
     }
     if (w.queues[p].length < (c.queue || 2) && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
 
     // 4. attack waves
-    const army = mine.filter((u) => u.ord !== 1);
+    const army = mine.filter((u) => u.ord !== 1 || (bot.staged && c.rally));
     const needLow = c.tideAware && army.some((u) => u.k === 0);
     // hard bots only attack when their army outweighs what they can see of the enemy's (cost-weighted)
     const pw = (list) => list.reduce((a, u) => a + m.KIND[m.KIND_BY_ID[u.k]].cost * (u.hp / m.KIND[m.KIND_BY_ID[u.k]].hp), 0);
     const strongEnough = !c.power || pw(army) >= pw(theirs) * c.power || w.tick - (bot.lastAtk || 0) > c.patience;
     if (!threat.length && el && army.length >= c.wave && (!needLow || low) && strongEnough) {
-      if (!bot.attacking) { bot.lastAtk = w.tick; send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
+      if (!bot.attacking && c.rally && !bot.staged) { // gather at a staging point first so the wave arrives together
+        const sx = Math.round(hx + (el ? (el.x - hx) * 0.18 : 0)), sy = Math.round(hy + (el ? (el.y - hy) * 0.18 : 0));
+        send({ type: 'move', ids: army.map((u) => u.id), x: sx, y: sy }); bot.staged = w.tick; bot.stage = [sx, sy];
+      } else if (!bot.attacking && c.rally && bot.staged) {
+        const near = army.filter((u) => (u.x - bot.stage[0]) ** 2 + (u.y - bot.stage[1]) ** 2 < 4500 * 4500).length;
+        if (near >= army.length * 0.85 || w.tick - bot.staged > 450) { bot.staged = 0; bot.lastAtk = w.tick; send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
+      } else if (!bot.attacking) { bot.lastAtk = w.tick; send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
     }
     if (bot.attacking && (army.length < Math.max(2, c.wave >> 1) || (c.power && pw(army) < pw(theirs) * 0.6))) {
       bot.attacking = false; bot.lastAtk = w.tick;
       if (mine.length) send({ type: 'amove', ids: mine.map((u) => u.id), x: hx, y: hy });
     }
-    if (bot.attacking && el && (w.tick % (c.every * 4) === 0)) send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y });
+    if (bot.attacking && el && !c.rally && (w.tick % (c.every * 4) === 0)) send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y });
   }
   TL.bot = { PRESET, make, think };
 })(globalThis);

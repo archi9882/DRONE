@@ -29,26 +29,38 @@
   '    float hs=(hgt(wp+vec2(-.4,-.4))-hgt(wp+vec2(.4,.4))); col*=1.+hs*1.6;\n' +
   '    col*=.92+.16*noise(wp*9.);\n' +
   '  }\n' +
+  '  col*=mix(vec3(1.07,.99,.88),vec3(.86,.95,1.1),tide);\n' +
   '  vec2 uvs=gl_FragCoord.xy/res; float vg=smoothstep(1.15,.35,length((uvs-.5)*vec2(1.,1.1))); col*=mix(.55,1.,vg);\n' +
   '  col=mix(col,col*vec3(.85,.92,1.1),1.-tide*.0);\n' +
   '  o=vec4(pow(col,vec3(.95)),1.); }';
   var VS_U = '#version 300 es\nin vec2 q; in vec2 pos; in vec4 a; in vec2 b; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float shadow; out vec2 v; flat out vec4 fa; flat out vec2 fb;\n' +
-  'void main(){ float ang=a.w; float c=cos(ang), s=sin(ang); float size=1.7; vec2 r=vec2(q.x*c-q.y*s, q.x*s+q.y*c); v=q; fa=a; fb=b;\n' +
+  'void main(){ float ang=a.w; float c=cos(ang), s=sin(ang); float size=2.1; vec2 r=vec2(q.x*c-q.y*s, q.x*s+q.y*c); v=q; fa=a; fb=b;\n' +
   '  vec2 wp=pos+r*size*.5+ (shadow>.5? vec2(.12,.18):vec2(0.)) + (a.x>1.5? vec2(0.,-.35):vec2(0.)) ;\n' +
   '  if(shadow>.5 && a.x>1.5) wp=pos+r*size*.5+vec2(.3,.55);\n' +
   '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
-  var FS_U = '#version 300 es\nprecision highp float;\nin vec2 v; flat in vec4 fa; flat in vec2 fb; uniform float shadow; out vec4 o;\n' +
-  'float sdHex(vec2 p,float r){ vec2 k=vec2(-.866,.5); p=abs(p); p-=2.*min(dot(k,p),0.)*k; p-=vec2(clamp(p.x,-.5*r*1.1547,.5*r*1.1547),r); return length(p)*sign(p.y); }\n' +
-  'float sdTri(vec2 p){ p.x=abs(p.x); vec2 a=p-vec2(0.,0.)+vec2(0.,0.); float d1=dot(p-vec2(.0,-.75),normalize(vec2(1.,.55))) ; return max(max(p.x*0.62+p.y*0.5-.38, -p.y-.55), -1e3); }\n' +
-  'void main(){ vec2 p=v*1.15; float kind=fa.x; float d;\n' +
-  '  if(kind<.5) d=length(p)-.52+ (abs(p.x)+abs(p.y)*.58>.7?.0:.0); else if(kind<1.5){ vec2 q=vec2(p.y,-p.x); q.x=abs(q.x); d=max(q.x*.7+q.y*.5-.42, -q.y-.55);} else d=(abs(p.x)*.8+abs(p.y)*.55)-.5;\n' +
-  '  if(kind<.5){ vec2 a=abs(p); d=max(a.x*.866+a.y*.5, a.y)-.5; }\n' +
-  '  if(shadow>.5){ float s=smoothstep(.12,-.1,d); o=vec4(0.,0.,0.,s*.28); return; }\n' +
-  '  vec3 team=fa.y<.5? vec3(.25,.85,1.):vec3(1.,.33,.33); float fill=smoothstep(.02,-.02,d); float rim=smoothstep(.08,0.,abs(d+.04));\n' +
-  '  vec3 col=team*(.6+.5*(1.-length(p)))+vec3(.35)*rim; col=mix(col,vec3(.03,.08,.12),smoothstep(-.08,0.,d)*.9*fill);\n' +
-  '  float glow=smoothstep(.55,0.,d)*.35; vec3 gc=team*glow; float a=max(fill,glow*.9);\n' +
-  '  if(fb.x>.5){ col*=.7; a*=.75; }\n' +
-  '  o=vec4(col*fill+gc*(1.-fill), a); }';
+  var FS_U = '#version 300 es\nprecision highp float;\nin vec2 v; flat in vec4 fa; flat in vec2 fb; uniform float shadow; uniform float time; out vec4 o;\n' +
+  'float sdC(vec2 p,vec2 c,float r){ return length(p-c)-r; }\n' +
+  'float sdS(vec2 p,vec2 a,vec2 b,float r){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h)-r; }\n' +
+  'float sdE(vec2 p,vec2 r){ float k0=length(p/r), k1=length(p/(r*r)); return k0*(k0-1.)/max(k1,1e-4); }\n' +
+  'float sdT(vec2 p,vec2 a,vec2 b,vec2 c){ vec2 e0=b-a,e1=c-b,e2=a-c,v0=p-a,v1=p-b,v2=p-c; vec2 p0=v0-e0*clamp(dot(v0,e0)/dot(e0,e0),0.,1.),p1=v1-e1*clamp(dot(v1,e1)/dot(e1,e1),0.,1.),p2=v2-e2*clamp(dot(v2,e2)/dot(e2,e2),0.,1.); float s=sign(e0.x*e2.y-e0.y*e2.x); vec2 d=min(min(vec2(dot(p0,p0),s*(v0.x*e0.y-v0.y*e0.x)),vec2(dot(p1,p1),s*(v1.x*e1.y-v1.y*e1.x))),vec2(dot(p2,p2),s*(v2.x*e2.y-v2.y*e2.x))); return -sqrt(d.x)*sign(d.y); }\n' +
+  'float smn(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }\n' +
+  'void main(){ vec2 p=v*1.15; float kind=fa.x; float ph=fb.y; float d=1.;\n' +
+  '  vec3 team=fa.y<.5? vec3(.22,.78,1.):vec3(1.,.30,.28); float aa=.03;\n' +
+  '  if(kind<.5){ d=smn(sdE(p,vec2(.5,.42)), min(sdC(p,vec2(.66,.36),.13),sdC(p,vec2(.66,-.36),.13)), .12); d=smn(d,min(sdS(p,vec2(.3,.26),vec2(.58,.36),.06),sdS(p,vec2(.3,-.26),vec2(.58,-.36),.06)),.08);\n' +
+  '    for(int i=0;i<3;i++){ float x=-.22+float(i)*.22; float sw=.1*sin(time*9.+ph+float(i)*2.1); d=min(d,min(sdS(p,vec2(x,.3),vec2(x+sw,.62),.045),sdS(p,vec2(x,-.3),vec2(x-sw,-.62),.045))); } }\n' +
+  '  else if(kind<1.5){ float bow=abs(p.y)-.27*clamp((.78-p.x)/.95,0.,1.); d=max(bow,max(p.x-.78,-p.x-.6)); d=d-.05; }\n' +
+  '  else { float f=.55+.45*sin(time*13.+ph); d=sdE(p,vec2(.3,.13)); float w1=sdT(p,vec2(.22,.05),vec2(-.42,.92*f),vec2(-.1,.05)), w2=sdT(p,vec2(.22,-.05),vec2(-.42,-.92*f),vec2(-.1,-.05)); d=min(d,min(w1,w2)); d=min(d,sdS(p,vec2(-.1,0.),vec2(-.62,0.),.03)); }\n' +
+  '  if(shadow>.5){ float s=smoothstep(.14,-.12,d); o=vec4(0.,0.,0.,s*.3); return; }\n' +
+  '  vec3 col; float fill=smoothstep(aa,-aa,d); float rimv=smoothstep(.07,0.,abs(d+.035));\n' +
+  '  vec3 L=normalize(vec3(-.4,-.5,.8)); vec3 n=normalize(vec3(p*.9, sqrt(max(.05,1.-dot(p,p)*.7)))); float lit=.55+.5*dot(n,L);\n' +
+  '  if(kind<.5){ col=team*lit; col=mix(col,team*.45,smoothstep(.0,.18,-d)*0.0); float plates=smoothstep(.02,0.,abs(sdE(p+vec2(.1,0.),vec2(.3,.26))))*.35; col-=plates; col+=vec3(.9)*smoothstep(.04,0.,sdC(p,vec2(.3,.14),.05))+vec3(.9)*smoothstep(.04,0.,sdC(p,vec2(.3,-.14),.05)); }\n' +
+  '  else if(kind<1.5){ col=mix(vec3(.82,.86,.9),team,smoothstep(.12,-.1,p.y*p.y*4.-.04)*0.0); col=vec3(.80,.84,.88)*lit; col=mix(col,team*lit,smoothstep(.07,.03,abs(p.y))); col=mix(col,team*1.2,smoothstep(.03,0.,sdC(p,vec2(-.18,0.),.15))); col=mix(col,vec3(.12,.2,.28),smoothstep(.03,0.,sdC(p,vec2(-.18,0.),.09))); }\n' +
+  '  else { col=team*lit*1.05; col=mix(col,vec3(1.),smoothstep(.03,0.,sdC(p,vec2(.12,0.),.06))); col+=team*.25*smoothstep(.3,-.2,sdS(p,vec2(-.1,.05),vec2(-.42,.5),.0)); }\n' +
+  '  col=mix(col,vec3(.02,.06,.1),smoothstep(.0,-.06,d)*0.0); col=mix(col,vec3(.02,.06,.1),smoothstep(-.07,-.015,d)); col+=vec3(.5)*rimv*.15;\n' +
+  '  if(fb.x>.5){ float g=dot(col,vec3(.33)); col=mix(col,vec3(g),.5)*(.75+.2*sin(time*10.)); }\n' +
+  '  float a=fill; vec3 outc=col;\n' +
+  '  if(kind>.5 && kind<1.5){ float fm=smoothstep(.45,.0,abs(p.y)/(.12+max(0.,-.6-p.x)*.45+.001))*smoothstep(-1.2,-.55,p.x)*step(p.x,-.5)*(.55+.45*sin(p.x*20.-time*11.+ph)); vec3 foam=vec3(.93,.98,1.); outc=mix(foam,col,fill); a=max(a,fm*.75*smoothstep(-1.2,-.7,p.x)); }\n' +
+  '  float glow=smoothstep(.5,0.,d)*.22*(kind>1.5?1.4:.8); outc=mix(team,outc,fill); a=max(a,glow*(1.-fill)); o=vec4(outc,a); }';
   var VS_B = '#version 300 es\nin vec2 q; in vec4 seg; in vec4 colr; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float width; out vec2 v; out vec4 cc;\n' +
   'void main(){ vec2 d=seg.zw-seg.xy; float L=length(d)+1e-4; vec2 dir=d/L, nor=vec2(-dir.y,dir.x); float wd=width*colr.a; vec2 wp=seg.xy+dir*(q.x*(L+wd)-wd*.5)+nor*q.y*wd; v=q; cc=colr;\n' +
   '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
@@ -92,15 +104,15 @@
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.BLEND);
       if (st.n) { // units: shadow pass then body pass
-        gl.useProgram(pu); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, st.units.subarray(0, st.n * 7), gl.DYNAMIC_DRAW);
-        gl.uniform2f(uni(pu, 'res'), res[0], res[1]); gl.uniform2f(uni(pu, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pu, 'sc'), sc);
+        gl.useProgram(pu); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, st.units.subarray(0, st.n * 8), gl.DYNAMIC_DRAW);
+        gl.uniform2f(uni(pu, 'res'), res[0], res[1]); gl.uniform2f(uni(pu, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pu, 'sc'), sc); gl.uniform1f(uni(pu, 'time'), st.time);
         gl.bindBuffer(gl.ARRAY_BUFFER, uq); var lq = loc(pu, 'q'); gl.enableVertexAttribArray(lq); gl.vertexAttribPointer(lq, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(lq, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, ub);
         var lp = loc(pu, 'pos'), la = loc(pu, 'a'), lb = loc(pu, 'b');
-        gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(lp, 1);
+        gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(lp, 1);
         // a = (kind, team, hp, angle) reads floats 2..5 ; b = (flags, unused)
-        gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 28, 8); gl.vertexAttribDivisor(la, 1);
-        gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 2, gl.FLOAT, false, 28, 20); gl.vertexAttribDivisor(lb, 1);
+        gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 32, 8); gl.vertexAttribDivisor(la, 1);
+        gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 2, gl.FLOAT, false, 32, 24); gl.vertexAttribDivisor(lb, 1);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.uniform1f(uni(pu, 'shadow'), 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.n);
         gl.uniform1f(uni(pu, 'shadow'), 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.n);

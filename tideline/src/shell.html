@@ -9,7 +9,10 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 #bar{height:8px;background:#0b2a3a;border-radius:4px;overflow:hidden;margin-top:6px}#h-fill{height:100%;width:0}
 #left{left:8px;top:8px}#h-pearl{font-size:20px;font-weight:700;color:#ffe9a0}
 #bot{left:50%;transform:translateX(-50%);bottom:8px;width:max-content;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
-button{font:inherit;color:#dff;background:#0f3347;border:1px solid #4fd8ff66;border-radius:8px;padding:8px 12px;cursor:pointer}
+button{position:relative;overflow:hidden;font:inherit;color:#dff;background:linear-gradient(#143d55,#0c2a3b);border:1px solid #4fd8ff66;border-radius:8px;padding:8px 12px;cursor:pointer;transition:transform .08s,background .15s,box-shadow .15s}
+button:active{transform:scale(.96)}button::before{content:'';position:absolute;left:0;bottom:0;height:3px;width:var(--prog,0%);background:#ffe9a0;transition:width .1s}button[data-q]:not([data-q=''])::after{content:attr(data-q);position:absolute;right:5px;top:2px;font-size:11px;color:#ffe9a0}
+.pnl{box-shadow:0 6px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}#h-pearl::before{content:'';display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#ffe9a0 55%,#c9a24a);margin-right:7px;vertical-align:-1px}
+#bar{position:relative;background:linear-gradient(90deg,#1a3a50,#0b2a3a)}#bar::after{content:'';position:absolute;left:50%;top:-2px;width:2px;height:12px;background:#ffffff88}#h-fill{box-shadow:0 0 8px currentColor;transition:width .25s linear}
 button:hover{background:#14506e}button.off{opacity:.45}
 @media (max-width:700px){#tut{top:auto;left:8px;right:8px;max-width:none;bottom:calc(150px + env(safe-area-inset-bottom));font-size:13px}#top{top:64px;min-width:0;width:calc(100vw - 150px);left:8px;transform:none;font-size:12px;padding:6px 8px}#left{padding:6px 8px}#h-pearl{font-size:16px}button{padding:10px 10px;min-height:42px}#bot{bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}#tut{left:8px;top:96px;max-width:340px;line-height:1.5}#tut b{color:#ffe9a0}#tut button{margin-top:6px;padding:4px 8px;font-size:12px}
 #h-msg{bottom:196px;font-size:14px;width:90vw;text-align:center}.ov h1{font-size:32px}}

@@ -17,23 +17,44 @@
       for (var i = 0; i < len; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 2147483647) * 2 - 1; }
       var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
       var f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400; var gn = AC.createGain(); gn.gain.value = 0.08;
-      src.connect(f); f.connect(gn); gn.connect(master); src.start(); amb = { f: f, g: gn };
+      src.connect(f); f.connect(gn); gn.connect(master); src.start(); amb = { f: f, g: gn }; musicStart();
     } catch (e) { AC = null; }
   }
-  function tone(freq, dur, type, vol, slide) {
+  function tone(freq, dur, type, vol, slide, pan, when) {
     if (!AC || G.muted) return;
-    var o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    var o = AC.createOscillator(), g = AC.createGain(), t = when || AC.currentTime;
     o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
     g.gain.setValueAtTime(vol || 0.15, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+    if (pan !== undefined && AC.createStereoPanner) { var pn = AC.createStereoPanner(); pn.pan.value = Math.max(-1, Math.min(1, pan)); o.connect(g); g.connect(pn); pn.connect(master); } else { o.connect(g); g.connect(master); }
+    o.start(t); o.stop(t + dur + 0.02);
   }
+  // ---------- adaptive music: pad always, bass/arp/percussion layers fade in with combat intensity; scale follows the tide ----------
+  var MUS = { on: false, bar: 0, beat: 0, next: 0, inten: 0, rs: 12345, stats: { pad: 0, bass: 0, arp: 0, perc: 0 } };
+  var SC_LOW = [0, 2, 3, 5, 7, 9, 10], SC_HIGH = [0, 2, 4, 6, 7, 9, 11], PROG = [0, 5, 2, 6];
+  function mrnd() { MUS.rs = (MUS.rs * 1103515245 + 12345) & 0x7fffffff; return MUS.rs / 0x7fffffff; }
+  function hz(semi) { return 110 * Math.pow(2, semi / 12); }
+  function musicTick() {
+    if (!AC || G.muted || !G.w || !G.started) return;
+    var low = M.isLow(G.w.tick), sc = low ? SC_LOW : SC_HIGH, root = low ? 2 : 9;
+    var storm = G.w.stormStart > 0 && G.w.tick >= G.w.stormStart; var I = Math.max(MUS.inten, storm ? 0.6 : 0, G.w.over >= 0 ? 0 : 0);
+    MUS.inten *= 0.955; G.mus = { inten: I, stats: MUS.stats };
+    while (MUS.next < AC.currentTime + 0.25) {
+      var t = MUS.next, deg = PROG[MUS.bar % 4], chord = [sc[deg % 7], sc[(deg + 2) % 7] + (deg + 2 >= 7 ? 12 : 0), sc[(deg + 4) % 7] + (deg + 4 >= 7 ? 12 : 0)];
+      if (MUS.beat === 0) { chord.forEach(function (c) { tone(hz(root + c + 12), 3.8, 'triangle', 0.028, 1, -0.3 + mrnd() * 0.6, t); }); tone(hz(root + chord[0]), 3.9, 'sine', 0.05, 1, 0, t); MUS.stats.pad++; }
+      if (I > 0.15 && MUS.beat % 4 === 0) { tone(hz(root + chord[0] - 12), 0.5, 'sine', 0.09 * Math.min(1, I + 0.3), 0.8, 0, t); MUS.stats.bass++; }
+      if (I > 0.35 && MUS.beat % 1 === 0) { var nt = sc[(deg + Math.floor(mrnd() * 5) * 2) % 7] + (mrnd() < 0.4 ? 12 : 0); tone(hz(root + nt + 24), 0.22, 'triangle', 0.045 * Math.min(1, I), 0.9, (mrnd() - 0.5) * 0.8, t); MUS.stats.arp++; }
+      if (I > 0.6 && MUS.beat % 2 === 0) { tone(60, 0.12, 'square', 0.07, 0.3, 0, t); MUS.stats.perc++; }
+      MUS.next += 0.5; MUS.beat++; if (MUS.beat >= 8) { MUS.beat = 0; MUS.bar++; }
+    }
+  }
+  function musicStart() { if (!AC || MUS.on) return; MUS.on = true; MUS.next = AC.currentTime + 0.1; setInterval(musicTick, 100); }
   var SFX = {
     click: function () { tone(660, 0.07, 'triangle', 0.12); },
     order: function () { tone(440, 0.09, 'square', 0.08, 1.5); },
     err: function () { tone(140, 0.18, 'sawtooth', 0.1, 0.7); },
-    shot0: function () { tone(180, 0.08, 'square', 0.06, 0.6); },
-    shot1: function () { tone(320, 0.09, 'triangle', 0.06, 0.5); },
-    shot2: function () { tone(900, 0.05, 'sine', 0.05, 0.7); },
+    shot0: function (pn, vm) { tone(180, 0.08, 'square', 0.06 * vm, 0.6, pn); },
+    shot1: function (pn, vm) { tone(320, 0.09, 'triangle', 0.06 * vm, 0.5, pn); },
+    shot2: function (pn, vm) { tone(900, 0.05, 'sine', 0.05 * vm, 0.7, pn); },
     boom: function () { tone(90, 0.5, 'sawtooth', 0.2, 0.3); },
     spawn: function () { tone(520, 0.12, 'sine', 0.1, 1.6); },
     tide: function (up) { tone(up ? 300 : 500, 0.9, 'sine', 0.1, up ? 1.6 : 0.6); },
@@ -189,14 +210,14 @@
       var pc = G.prevCd[u.id];
       if (pc !== undefined && u.cd > pc) {
         var tg = u.tgt ? (byId[u.tgt] || w.buildings.filter(function (b) { return b.id === u.tgt; })[0]) : null;
-        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me, u: u.owner, kd: u.k }); if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](); }
+        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me, u: u.owner, kd: u.k }); MUS.inten = Math.min(1, MUS.inten + 0.035); var sc2 = toScr(u.x, u.y), pn = Math.max(-1, Math.min(1, (sc2[0] - W / 2) / (W / 2))), vm = (sc2[0] < -50 || sc2[0] > W + 50 || sc2[1] < -50 || sc2[1] > H + 50) ? 0.25 : 1; if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](pn, vm); }
       }
       G.prevCd[u.id] = u.cd;
       var ph = G.prevHp[u.id]; if (ph !== undefined && u.hp < ph) G.fx.push({ t: 0, k: 'hit', x: u.x, y: u.y });
       G.prevHp[u.id] = u.hp;
     });
     for (var id in G.prevHp) if (!byId[id] && !w.buildings.some(function (b) { return String(b.id) === id; })) { delete G.prevHp[id]; delete G.prevCd[id]; }
-    w.buildings.forEach(function (b) { var ph = G.prevBHp ? G.prevBHp[b.id] : undefined; if (ph !== undefined && b.hp < ph) { G.shake = Math.max(G.shake || 0, b.type === 'light' ? 7 : 3); G.fx.push({ t: 0, k: 'hit', x: b.x + (Math.random() - .5) * 800, y: b.y + (Math.random() - .5) * 800 }); } (G.prevBHp = G.prevBHp || {})[b.id] = b.hp; });
+    w.buildings.forEach(function (b) { var ph = G.prevBHp ? G.prevBHp[b.id] : undefined; if (ph !== undefined && b.hp < ph) { G.shake = Math.max(G.shake || 0, b.type === 'light' ? 7 : 3); MUS.inten = Math.min(1, MUS.inten + (b.type === 'light' ? 0.2 : 0.08)); G.fx.push({ t: 0, k: 'hit', x: b.x + (Math.random() - .5) * 800, y: b.y + (Math.random() - .5) * 800 }); } (G.prevBHp = G.prevBHp || {})[b.id] = b.hp; });
     for (var id2 in G.last0) if (!byId[id2]) { var l0 = G.last0[id2]; G.fx.push({ t: 0, k: 'burst', x: l0[0], y: l0[1], u: l0[2] }); G.shake = Math.max(G.shake || 0, 2.5); delete G.last0[id2]; if (l0[2] === 0) SFX.boom(); }
     w.units.forEach(function (u) { G.last0[u.id] = [u.x, u.y, u.owner]; });
     var low = M.isLow(w.tick); if (low !== G.prevLow) { G.prevLow = low; SFX.tide(!low); say(low ? '退潮：淺灘露出，陸橋開通' : '漲潮：陸橋淹沒，地面單位被困'); }
@@ -232,19 +253,26 @@
   }
   var ANG = {}, PREV = {};
   function glState(ts, L) {
-    var w = G.w, v = view(), n = 0, us = w.units, buf = G.ubuf || (G.ubuf = new Float32Array(400 * 7)), i;
+    var w = G.w, v = view(), n = 0, us = w.units, buf = G.ubuf || (G.ubuf = new Float32Array(400 * 8)), i;
     for (i = 0; i < us.length && n < 400; i++) {
       var u = us[i], pv = PREV[u.id];
       if (pv && (pv[0] !== u.x || pv[1] !== u.y)) { var dx = u.x - pv[0], dy = u.y - pv[1]; if (dx * dx + dy * dy > 4) ANG[u.id] = Math.atan2(dy, dx); }
       PREV[u.id] = [u.x, u.y];
       var cl = M.KIND[M.KIND_BY_ID[u.k]].cls, ok = M.passable(cl, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), M.isLow(w.tick));
-      var o = n * 7; buf[o] = u.x / T; buf[o + 1] = u.y / T; buf[o + 2] = u.k; buf[o + 3] = u.owner; buf[o + 4] = u.hp / M.KIND[M.KIND_BY_ID[u.k]].hp; buf[o + 5] = ANG[u.id] || (u.owner ? 3.14 : 0); buf[o + 6] = ok ? 0 : 1; n++;
+      var o = n * 8; buf[o] = u.x / T; buf[o + 1] = u.y / T; buf[o + 2] = u.k; buf[o + 3] = u.owner; buf[o + 4] = u.hp / M.KIND[M.KIND_BY_ID[u.k]].hp; buf[o + 5] = ANG[u.id] || (u.owner ? 3.14 : 0); buf[o + 6] = ok ? 0 : 1; buf[o + 7] = (u.id * 2.399) % 6.283; n++;
     }
     var bm = G.bbuf || (G.bbuf = new Float32Array(300 * 8)), m = 0;
     for (i = 0; i < G.fx.length && m < 300; i++) {
       var f = G.fx[i], o2 = m * 8;
-      if (f.k === 'shot') { var life = 1 - f.t / 8; bm[o2] = f.x / T; bm[o2 + 1] = f.y / T; bm[o2 + 2] = f.x2 / T; bm[o2 + 3] = f.y2 / T; var cc = f.u ? [1, .35, .25] : [.3, .85, 1]; if (f.kd === 2) cc = f.u ? [1, .6, .3] : [.6, 1, .9]; bm[o2 + 4] = cc[0] * life; bm[o2 + 5] = cc[1] * life; bm[o2 + 6] = cc[2] * life; bm[o2 + 7] = 0.6 + life * 0.6; m++; }
-      else if (f.k === 'burst') { var l3 = 1 - f.t / 16, bx = f.x / T, by = f.y / T, cb = f.u ? [1, .4, .3] : [.4, .9, 1]; for (var q = 0; q < 6 && m < 300; q++) { var an = q / 6 * 6.283 + f.x * 0.001, r0 = 0.15 + (1 - l3) * 1.1, r1 = r0 + 0.35 * l3, o3 = m * 8; bm[o3] = bx + Math.cos(an) * r0; bm[o3 + 1] = by + Math.sin(an) * r0; bm[o3 + 2] = bx + Math.cos(an) * r1; bm[o3 + 3] = by + Math.sin(an) * r1; bm[o3 + 4] = cb[0] * l3; bm[o3 + 5] = cb[1] * l3; bm[o3 + 6] = cb[2] * l3; bm[o3 + 7] = 1.2; m++; } }
+      if (f.k === 'shot') {
+        var tt = f.t / 8, x0 = f.x / T, y0 = f.y / T, x1 = f.x2 / T, y1 = f.y2 / T, hd = Math.min(1, tt * 1.5 + 0.2), tl = Math.max(0, hd - 0.35);
+        var cc = f.u ? [1, .35, .25] : [.3, .85, 1]; if (f.kd === 2) cc = f.u ? [1, .65, .3] : [.6, 1, .9]; var lf = 1 - tt * 0.6;
+        bm[o2] = x0 + (x1 - x0) * tl; bm[o2 + 1] = y0 + (y1 - y0) * tl; bm[o2 + 2] = x0 + (x1 - x0) * hd; bm[o2 + 3] = y0 + (y1 - y0) * hd;
+        bm[o2 + 4] = cc[0] * lf; bm[o2 + 5] = cc[1] * lf; bm[o2 + 6] = cc[2] * lf; bm[o2 + 7] = 0.8; m++;
+        if (f.t < 3 && m < 300) { o2 = m * 8; bm[o2] = x0; bm[o2 + 1] = y0; bm[o2 + 2] = x0 + 0.01; bm[o2 + 3] = y0; var mf = 1 - f.t / 3; bm[o2 + 4] = cc[0] * mf; bm[o2 + 5] = cc[1] * mf; bm[o2 + 6] = cc[2] * mf; bm[o2 + 7] = 2.4; m++; }
+      }
+      else if (f.k === 'burst') { var l3 = 1 - f.t / 16, bx = f.x / T, by = f.y / T, cb = f.u ? [1, .4, .3] : [.4, .9, 1]; if (m < 300) { var og = m * 8; bm[og] = bx; bm[og + 1] = by; bm[og + 2] = bx + 0.01; bm[og + 3] = by; bm[og + 4] = cb[0] * l3 * 1.2; bm[og + 5] = cb[1] * l3 * 1.2; bm[og + 6] = cb[2] * l3 * 1.2; bm[og + 7] = 5 * l3 + 1; m++; }
+        for (var q = 0; q < 8 && m < 300; q++) { var an = q / 8 * 6.283 + f.x * 0.001, r0 = 0.15 + (1 - l3) * 1.1, r1 = r0 + 0.35 * l3, o3 = m * 8; bm[o3] = bx + Math.cos(an) * r0; bm[o3 + 1] = by + Math.sin(an) * r0; bm[o3 + 2] = bx + Math.cos(an) * r1; bm[o3 + 3] = by + Math.sin(an) * r1; bm[o3 + 4] = cb[0] * l3; bm[o3 + 5] = cb[1] * l3; bm[o3 + 6] = cb[2] * l3; bm[o3 + 7] = 1.2; m++; } }
       else if (f.k === 'hit') { var l2 = 1 - f.t / 8, px = f.x / T, py = f.y / T; bm[o2] = px - 0.2; bm[o2 + 1] = py; bm[o2 + 2] = px + 0.2; bm[o2 + 3] = py; bm[o2 + 4] = l2; bm[o2 + 5] = l2 * .9; bm[o2 + 6] = l2 * .6; bm[o2 + 7] = 1 + (1 - l2) * 2; m++; }
     }
     return { W: W, H: H, dpr: DPR * (G.glScale || 1), cx: G.cam.x - (G.shx || 0) / v.s, cy: G.cam.y - (G.shy || 0) / v.s, sc: v.s, tide: L / 1000, time: ts / 1000, units: buf, n: n, beams: bm, m: m };
@@ -369,8 +397,8 @@
     var cnt = [0, 0, 0]; myUnits().forEach(function (u) { cnt[u.k]++; });
     $('h-army').textContent = '蟹甲 ' + cnt[0] + ' · 浪板 ' + cnt[1] + ' · 風箏 ' + cnt[2] + ' · 已選 ' + selIds().length;
     $('h-msg').textContent = G.msgT > 0 ? G.msg : (G.mode === 'build' ? '點選錨點' : G.mode === 'amove' ? '點選目標' : '');
-    ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).classList.toggle('off', w.pearls[0] < M.KIND[k].cost); });
+    ['crab', 'skiff', 'kite'].forEach(function (k) { var b = $('b-' + k); b.classList.toggle('off', w.pearls[0] < M.KIND[k].cost); var q0 = w.queues[0][0], cnt = w.queues[0].filter(function (e) { return e.kind === k; }).length; b.style.setProperty('--prog', (q0 && q0.kind === k ? (1 - q0.left / M.KIND[k].build) * 100 : 0) + '%'); b.setAttribute('data-q', cnt ? '×' + cnt : ''); });
   }
-  window.__tl = { G: G, start: start, step: function (n) { while (n-- > 0 && G.w.over < 0) { if (!G.tut || G.tut.i >= TUT.length - 1) G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); } observe(); }, toScr: toScr, toMap: toMap };
+  window.__tl = { MUS: MUS, G: G, start: start, step: function (n) { while (n-- > 0 && G.w.over < 0) { if (!G.tut || G.tut.i >= TUT.length - 1) G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); } observe(); }, toScr: toScr, toMap: toMap };
   requestAnimationFrame(frame);
 })();
