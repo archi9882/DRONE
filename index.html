@@ -4691,7 +4691,7 @@ window.GEST=GEST;
 const RING=(()=>{
  const g=GEST.G,COLR='#39e6ff',HOLD_OPEN=.35,DWELL=.8,OPEN_HOLD=.7,R0=44,DEAD=26;
  const R={open:false,lvl:'root',cx:0,cy:0,px:0,py:0,sel:-1,dw:0,src:'',ignoreUp:false,log:[],on:(()=>{try{return localStorage.getItem('drone.opener')!=='0'}catch(e){return true}})(),
-  three:0,noHand:0,fistT:0,ops:[{s:'none',t:0,arm:null},{s:'none',t:0,arm:null}],arms:[],camSrc:null,fakeDt:null,last:performance.now()};
+  three:0,noHand:0,fistT:0,openT:0,grace:0,needRel:false,lock:-1,stT:0,fistNow:false,tx:0,ty:0,ops:[{s:'none',t:0,arm:null},{s:'none',t:0,arm:null}],arms:[],camSrc:null,fakeDt:null,last:performance.now()};
  const say=(t,warn)=>{R.log.push(t);if(R.log.length>30)R.log.shift();toast(t,warn?'warn':'')};
  // ---- 動作 ----
  const hq=()=>SD[0].hq;
@@ -4719,12 +4719,17 @@ const RING=(()=>{
   make:{t:'生產 ×3',it:[...['A','H','L','M','C'].map(t=>({n:TY[t].n,d:`${TY[t].cost} 合金`,fn:()=>make(t,3)})),{n:'返回',d:'',back:1}]},
   form:{t:'編隊',it:[...GEST.PRESET.map((p,i)=>({n:p[0],d:p[1],fn:()=>formation(i)})),{n:'返回',d:'',back:1}]}};
  // ---- 開關、選格 ----
- function open(src,x,y){if(!g.on||R.open)return;const r1=rad();R.open=true;R.lvl='root';R.src=src;R.cx=Math.max(r1+12,Math.min(VW-r1-12,x));R.cy=Math.max(r1+12,Math.min(VH-r1-12,y));R.px=x;R.py=y;R.sel=-1;R.dw=0;R.fistT=0;R.noHand=0}
- function close(){R.open=false;R.sel=-1;R.dw=0;R.ignoreUp=false}
+ function open(src,x,y){if(!g.on||R.open)return;const r1=rad();R.open=true;R.lvl='root';R.src=src;R.cx=Math.max(r1+12,Math.min(VW-r1-12,x));R.cy=Math.max(r1+12,Math.min(VH-r1-12,y));R.px=x;R.py=y;R.tx=x;R.ty=y;R.sel=-1;R.dw=0;R.fistT=0;R.noHand=0;R.openT=0;R.grace=.5;R.needRel=false;R.lock=-1;R.stT=0;R.fistNow=false}
+ function close(){R.open=false;R.sel=-1;R.dw=0;R.ignoreUp=false;R.lock=-1}
  const rad=()=>Math.max(80,Math.min(120,Math.min(VW,VH)/2.7));
- function pick(){const it=MENU[R.lvl].it,n=it.length,dx=R.px-R.cx,dy=R.py-R.cy;if(Math.hypot(dx,dy)<DEAD)return -1;return Math.round(((Math.atan2(dy,dx)+Math.PI/2)/(2*Math.PI))*n+n*4)%n}
+ // 選格：死區進出用不同半徑、相鄰格要越過邊界再 22% 才換（避免指尖抖動在兩格之間來回跳）
+ function pick(){const it=MENU[R.lvl].it,n=it.length,dx=R.px-R.cx,dy=R.py-R.cy,d=Math.hypot(dx,dy),prev=R.sel;
+  if(d<(prev>=0?DEAD*.7:DEAD))return -1;
+  const f=((Math.atan2(dy,dx)+Math.PI/2)/(2*Math.PI))*n;
+  if(prev>=0&&prev<n){const df=(((f-prev+n/2)%n)+n)%n-n/2;if(Math.abs(df)<.72)return prev}
+  return Math.round(f+n*4)%n}
  function confirm(){const it=MENU[R.lvl].it[R.sel];if(!it)return;R.dw=0;
-  if(it.sub){R.lvl=it.sub;R.sel=-1;R.cx=Math.max(rad()+12,Math.min(VW-rad()-12,R.px));R.cy=Math.max(rad()+12,Math.min(VH-rad()-12,R.py));R.ignoreUp=R.src==='key';return}
+  if(it.sub){R.lvl=it.sub;R.sel=-1;R.lock=-1;R.stT=0;R.cx=Math.max(rad()+12,Math.min(VW-rad()-12,R.px));R.cy=Math.max(rad()+12,Math.min(VH-rad()-12,R.py));R.ignoreUp=R.src==='key';return}
   if(it.back){R.lvl='root';R.sel=-1;return}
   close();if(it.fn)it.fn()}
  // ---- 輸入：滑鼠＋觸控 ----
@@ -4744,9 +4749,14 @@ const RING=(()=>{
  function camTick(rd){const H=camHands(),T=H.find(isThree);
   if(!R.open){if(T){R.three+=rd;if(R.three>=HOLD_OPEN){const p=tipOf(T);R.three=0;open('cam',p.x,p.y)}}else R.three=0;return}
   if(R.src!=='cam')return;
-  const pt=T||H.find(h=>h.shape==='point')||H[0];if(pt){const p=tipOf(pt);R.px=p.x;R.py=p.y;R.noHand=0}else R.noHand+=rd;
-  if(H.some(h=>h.shape==='open')||R.noHand>.8){close();return}
-  if(H.some(h=>h.shape==='fist')){R.fistT+=rd;if(R.fistT>=.2&&R.sel>=0){R.fistT=0;confirm()}}else R.fistT=0}
+  const fist=H.some(h=>h.shape==='fist');R.fistNow=fist;R.grace=Math.max(0,R.grace-rd);
+  const pt=T||H.find(h=>h.shape==='point')||H[0];
+  // 握拳時指尖會往掌心縮，指標先凍結（確認的是握拳前停穩的那一格）；其他時候做低通平滑，抖動不會跳格
+  if(pt&&!fist){const p=tipOf(pt),a=1-Math.exp(-rd/.07);R.tx=p.x;R.ty=p.y;R.px+=(p.x-R.px)*a;R.py+=(p.y-R.py)*a;R.noHand=0}else if(!pt)R.noHand+=rd;else R.noHand=0;
+  if(R.noHand>.8){close();return}
+  // 張開手掌要穩穩 0.18 秒（約 5 個畫面）才取消，單格誤判不會關掉選單
+  if(H.some(h=>h.shape==='open')&&!fist){R.openT+=rd;if(R.openT>=.18&&R.grace<=0){close();return}}else R.openT=0;
+  if(fist){if(!R.needRel){R.fistT+=rd;if(R.fistT>=.2){const k=R.lock>=0?R.lock:R.sel;if(k>=0){R.fistT=0;R.sel=k;const l0=R.lvl;confirm();R.needRel=true;R.openT=0;R.lock=-1}}}}else{R.fistT=0;R.needRel=false}}
  // ---- 起手式輔助 ----
  // 握拳（收攏）保持 OPEN_HOLD 秒＝起手「收網」，比 V（圍獵）保持＝起手「絞殺」。起手後系統每 0.2 秒看一次蜂群到位了沒（ready()），到了就用目前手的位置接第二式。
  function keysOf(i){const h=g.hands[i];if(g.mode==='cam'&&g.hands[0].present&&g.hands[1].present&&!g.hands.some(x=>x.pinch))return[i?'B':'A'];return g.sel==='all'?['A','B']:[g.sel]}
@@ -4764,7 +4774,8 @@ const RING=(()=>{
  function tick(dt){if(!g.on){if(R.open)close();R.arms.length=0;return}
   const now=performance.now(),rd=R.fakeDt!=null?R.fakeDt:Math.min(.1,(now-R.last)/1000);R.last=now;ensureHud();
   if(g.mode==='cam'||R.camSrc)camTick(rd);
-  if(R.open){const s=pick();if(s!==R.sel){R.sel=s;R.dw=0}else if(s>=0&&!MENU[R.lvl].it[s].back){R.dw+=rd;if(R.dw>=DWELL)confirm()}}
+  if(R.open){const s=pick();if(s!==R.sel){R.sel=s;R.dw=0;R.stT=0}else{R.stT+=rd;if(s>=0&&!R.fistNow&&!MENU[R.lvl].it[s].back){R.dw+=rd;if(R.dw>=DWELL)confirm()}}
+   if(!R.fistNow){if(R.sel>=0&&R.stT>=.2)R.lock=R.sel;else if(R.sel<0&&R.stT>=.3)R.lock=-1}}
   if(R.on){for(let i=0;i<2;i++)opener(i,dt)}else for(const o of R.ops)o.arm=null;
   if(R.arms.length||R.on)armTick()}
  function ensureHud(){const P=$('#gHud');if(!P||$('#gRing'))return;const d=document.createElement('div');d.id='gRing';d.className='row';
