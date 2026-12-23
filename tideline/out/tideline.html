@@ -1,8 +1,32 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tideline (M0 skeleton)</title>
-<style>html,body{margin:0;background:#06141c;color:#bfe;font:14px system-ui;height:100%}canvas{display:block;width:100%;height:100%}#hud{position:fixed;left:8px;top:8px}</style></head>
-<body><canvas id="c"></canvas><div id="hud"></div>
+<title>潮線 Tideline</title>
+<style>
+html,body{margin:0;height:100%;background:#06141c;color:#dff;font:14px system-ui,'Noto Sans TC',sans-serif;overflow:hidden;user-select:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+.pnl{position:fixed;background:rgba(6,20,30,.72);backdrop-filter:blur(4px);border:1px solid rgba(160,230,255,.25);border-radius:10px;padding:8px 12px}
+#top{left:50%;transform:translateX(-50%);top:8px;text-align:center;min-width:300px}
+#bar{height:8px;background:#0b2a3a;border-radius:4px;overflow:hidden;margin-top:6px}#h-fill{height:100%;width:0}
+#left{left:8px;top:8px}#h-pearl{font-size:20px;font-weight:700;color:#ffe9a0}
+#bot{left:50%;transform:translateX(-50%);bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
+button{font:inherit;color:#dff;background:#0f3347;border:1px solid #4fd8ff66;border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{background:#14506e}button.off{opacity:.45}
+#h-msg{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;font-size:16px;text-shadow:0 1px 3px #000;pointer-events:none}
+.ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(3,12,18,.82);text-align:center;gap:10px}
+#start{display:flex}.ov h1{font-size:44px;margin:0;letter-spacing:6px}.ov p{max-width:560px;line-height:1.6;margin:4px}
+.row{display:flex;gap:10px}.small{opacity:.7;font-size:12px}#ver{position:fixed;right:8px;bottom:4px;opacity:.5;font-size:11px}
+</style></head>
+<body><canvas id="c"></canvas>
+<div id="top" class="pnl"><div id="h-tide"></div><div id="bar"><div id="h-fill"></div></div></div>
+<div id="left" class="pnl"><div id="h-pearl"></div><div id="h-army" class="small"></div><div id="h-queue" class="small"></div></div>
+<div id="bot" class="pnl"><button id="b-crab">1 蟹甲 60</button><button id="b-skiff">2 浪板 70</button><button id="b-kite">3 風箏 80</button><button id="b-rig">R 採珠機 100</button><button id="b-amove">A 攻擊移動</button></div>
+<div id="h-msg"></div>
+<div id="start" class="ov"><h1>潮 線</h1>
+<p>摧毀敵方燈塔。退潮時淺灘露出，地面單位（蟹甲）能過橋；漲潮時浪板能駛進淺灘，蟹甲被困。風箏不受潮汐影響。<br>相剋：風箏 &gt; 蟹甲 &gt; 浪板 &gt; 風箏。採珠機只在退潮時採集。</p>
+<p class="small">拖曳框選 · 右鍵移動 · A 攻擊移動 · 1/2/3 生產 · R 架採珠機（要有單位在錨點附近）· F 全選 · 空白鍵回基地 · WASD 移動鏡頭 · 滾輪縮放 · M 靜音</p>
+<div class="row"><button data-diff="easy">簡單</button><button data-diff="normal">普通</button><button data-diff="hard">困難</button></div><div class="small">原型版本：畫面與音效仍在打磨中</div></div>
+<div id="end" class="ov"><h1 id="end-t"></h1><div id="end-s"></div><button id="again">再來一局</button></div>
+<div id="ver">m3-playable</div>
 <script>(function (g) {
   'use strict';
   const TL = (g.TL = g.TL || {});
@@ -50,6 +74,325 @@
 (function (g) {
   'use strict';
   const TL = (g.TL = g.TL || {});
+  const N = 64, T = 1000; // 64x64 tiles of 1000 milli-units
+  const DEEP = 0, SHOAL = 1, LAND = 2;
+
+  // ---- terrain: constant, point-symmetric, seed independent ----
+  const terrain = new Uint8Array(N * N);
+  function disc(cx, cy, r, v) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy <= r * r && terrain[y * N + x] < v) terrain[y * N + x] = v;
+    }
+  }
+  function strip(x0, y0, x1, y1, half) { // shoal bridge, integer stepping
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i <= steps; i++) {
+      const cx = x0 + Math.trunc(((x1 - x0) * i) / steps), cy = y0 + Math.trunc(((y1 - y0) * i) / steps);
+      for (let dy = -half; dy <= half; dy++) for (let dx = -half; dx <= half; dx++) {
+        const x = cx + dx, y = cy + dy;
+        if (x >= 0 && y >= 0 && x < N && y < N && terrain[y * N + x] === DEEP) terrain[y * N + x] = SHOAL;
+      }
+    }
+  }
+  (function build() {
+    const isl = [[14, 50, 9], [32, 32, 5], [49, 13, 9], [14, 18, 5], [49, 45, 5]];
+    for (const [x, y, r] of isl) { disc(x, y, r + 3, SHOAL); }
+    for (const [x, y, r] of isl) { disc(x, y, r, LAND); }
+    strip(14, 50, 32, 32, 1); strip(32, 32, 49, 13, 1);
+    strip(14, 50, 14, 18, 1); strip(49, 13, 49, 45, 1);
+    strip(14, 18, 32, 32, 1); strip(32, 32, 49, 45, 1);
+  })();
+  const LIGHT = [{ tx: 14, ty: 50 }, { tx: 49, ty: 13 }];
+  const ANCHORS = [ // index i and 5-i are mirror images
+    { tx: 22, ty: 41 }, { tx: 13, ty: 36 }, { tx: 30, ty: 25 },
+    { tx: 33, ty: 38 }, { tx: 50, ty: 27 }, { tx: 41, ty: 22 },
+  ];
+  for (let i = 0; i < N * N; i++) { // enforce exact point symmetry (fairness)
+    const m = (N - 1 - ((i / N) | 0)) * N + (N - 1 - (i % N));
+    const v = Math.max(terrain[i], terrain[m]); terrain[i] = v; terrain[m] = v;
+  }
+  for (const a of ANCHORS) terrain[a.ty * N + a.tx] = SHOAL;
+  for (const l of LIGHT) terrain[l.ty * N + l.tx] = LAND;
+
+  // class: 0 ground (crab), 1 water (skiff), 2 air (kite)
+  const KIND = {
+    crab:  { id: 0, cls: 0, hp: 180, dmg: 14, range: 1400, cd: 18, speed: 90,  cost: 60, build: 150 },
+    skiff: { id: 1, cls: 1, hp: 110, dmg: 11, range: 2500, cd: 15, speed: 150, cost: 70, build: 150 },
+    kite:  { id: 2, cls: 2, hp: 60,  dmg: 7,  range: 3200, cd: 12, speed: 130, cost: 80, build: 120 },
+  };
+  const KIND_BY_ID = ['crab', 'skiff', 'kite'];
+  // damage percent [attacker kind][defender kind]; 0 = cannot hit
+  const MULT = [[100, 150, 0], [100, 100, 200], [150, 70, 100]];
+  const BUILD_MULT = [100, 100, 60];
+  const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 1500, NODE_PEARLS = 2400;
+  const AGGRO = 4500, LEASH = 6500, CLAIM_R = 3500;
+  const LIGHT_ATK = { dmg: 10, range: 3000, cd: 20 };
+
+  function passable(cls, tile, low) {
+    if (cls === 2) return true;
+    const t = terrain[tile];
+    if (cls === 0) return t === LAND || (t === SHOAL && low);
+    return t === DEEP || (t === SHOAL && !low);
+  }
+  const isLow = (tick) => TL.tide.level(tick) < TL.tide.HIGH;
+
+  // ---- flow fields (pure function of class, target tile, tide state); cache is not world state ----
+  const caches = new WeakMap();
+  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+  function nearestPassable(cls, low, tx, ty) {
+    for (let r = 0; r <= 12; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = tx + dx, y = ty + dy;
+        if (x < 0 || y < 0 || x >= N || y >= N) continue;
+        if (passable(cls, y * N + x, low)) return y * N + x;
+      }
+    }
+    return -1;
+  }
+  function flowFor(w, cls, tx, ty, low) {
+    let c = caches.get(w);
+    if (!c) { c = new Map(); caches.set(w, c); }
+    const key = cls + '|' + tx + '|' + ty + '|' + (low ? 1 : 0);
+    let f = c.get(key);
+    if (f) return f;
+    f = new Int16Array(N * N).fill(-1);
+    const seed = nearestPassable(cls, low, tx, ty);
+    if (seed >= 0) {
+      const q = new Int32Array(N * N); let h = 0, t = 0;
+      q[t++] = seed; f[seed] = 0;
+      while (h < t) {
+        const cur = q[h++], cx = cur % N, cy = (cur / N) | 0;
+        for (const [dx, dy] of DIRS) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= N || y >= N) continue;
+          const ni = y * N + x;
+          if (f[ni] >= 0 || !passable(cls, ni, low)) continue;
+          if (dx !== 0 && dy !== 0 && !(passable(cls, cy * N + x, low) && passable(cls, y * N + cx, low))) continue;
+          f[ni] = f[cur] + 1; q[t++] = ni;
+        }
+      }
+    }
+    if (c.size > 400) c.clear();
+    c.set(key, f);
+    return f;
+  }
+  // Next tile centre for a unit, or null when no route exists right now.
+  function nextStep(w, u, cls, tx, ty, low) {
+    const f = flowFor(w, cls, tx, ty, low);
+    const cx = Math.min(N - 1, Math.max(0, (u.x / T) | 0)), cy = Math.min(N - 1, Math.max(0, (u.y / T) | 0));
+    const d = f[cy * N + cx];
+    if (d < 0) return null;
+    if (d === 0) return { x: tx * T + 500, y: ty * T + 500, done: true };
+    let best = d, bx = -1, by = -1;
+    for (const [dx, dy] of DIRS) {
+      const x = cx + dx, y = cy + dy;
+      if (x < 0 || y < 0 || x >= N || y >= N) continue;
+      const v = f[y * N + x];
+      if (v >= 0 && v < best) { best = v; bx = x; by = y; }
+    }
+    if (bx < 0) return null;
+    return { x: bx * T + 500, y: by * T + 500, done: false };
+  }
+
+  function moveToward(u, px, py, sp) {
+    const dx = px - u.x, dy = py - u.y, d2 = dx * dx + dy * dy;
+    if (d2 <= sp * sp) { u.x = px; u.y = py; return true; }
+    const d = Math.floor(Math.sqrt(d2));
+    u.x += Math.trunc((dx * sp) / d); u.y += Math.trunc((dy * sp) / d);
+    return false;
+  }
+
+  function setup(w) {
+    w.match = true; w.over = -1; w.winner = -1;
+    w.pearls = [200, 200]; w.earned = [200, 200]; w.spent = [0, 0];
+    w.buildings = []; w.queues = [[], []];
+    w.nodes = ANCHORS.map((a, i) => ({ left: NODE_PEARLS, owner: -1, bid: 0, gathered: 0 }));
+    w.lowFlag = isLow(0);
+    for (let p = 0; p < 2; p++) {
+      const l = LIGHT[p];
+      addBuilding(w, 'light', p, l.tx * T + 500, l.ty * T + 500, LIGHT_HP, 0);
+      for (let i = 0; i < 3; i++) spawnUnit(w, 'crab', p);
+    }
+  }
+  function addBuilding(w, type, owner, x, y, hp, anchor) {
+    const b = { id: w.nextId++, type, owner, x, y, hp, anchor, ready: type === 'light' ? 0 : w.tick + 90, cd: 0, tgt: 0 };
+    w.buildings.push(b); return b;
+  }
+  function spawnUnit(w, kind, p) {
+    const k = KIND[kind], l = LIGHT[p];
+    const tile = nearestPassable(k.cls, isLow(w.tick), l.tx, l.ty);
+    const tx = tile % N, ty = (tile / N) | 0;
+    const u = TL.sim.spawn(w, kind, tx * T + 500, ty * T + 500, p);
+    u.hp = k.hp; u.k = k.id; u.cd = 0; u.ord = 0; u.tgt = 0; u.ox = u.x; u.oy = u.y;
+    return u;
+  }
+  function distSq(ax, ay, bx, by) { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+
+  function applyCmd(w, c) {
+    const p = c.p === 1 ? 1 : 0;
+    if (c.type === 'train') {
+      const k = KIND[c.kind]; if (!k || w.over >= 0) return;
+      if (w.pearls[p] < k.cost || w.queues[p].length >= 5) return;
+      w.pearls[p] -= k.cost; w.spent[p] += k.cost;
+      w.queues[p].push({ kind: c.kind, left: k.build });
+    } else if (c.type === 'build') {
+      const a = ANCHORS[c.anchor], n = w.nodes[c.anchor];
+      if (!a || n.owner >= 0 || n.left <= 0 || w.pearls[p] < RIG_COST) return;
+      const ax = a.tx * T + 500, ay = a.ty * T + 500;
+      if (!w.units.some((u) => u.owner === p && distSq(u.x, u.y, ax, ay) <= CLAIM_R * CLAIM_R)) return;
+      w.pearls[p] -= RIG_COST; w.spent[p] += RIG_COST;
+      n.owner = p; n.bid = addBuilding(w, 'rig', p, ax, ay, RIG_HP, c.anchor).id;
+    } else {
+      const pr = { script: 1, ai: 2, player: 3 }[c.src] || 0;
+      for (const id of c.ids) {
+        const u = w.units.find((q) => q.id === id);
+        if (!u || u.owner !== p) continue;
+        if (pr < u.prio && w.tick < u.lockUntil) continue;
+        u.prio = pr; u.lockUntil = w.tick + 30;
+        if (c.type === 'stop') { u.ord = 0; u.tgt = 0; u.tx = u.x; u.ty = u.y; }
+        else if (c.type === 'move' || c.type === 'amove') {
+          u.ord = c.type === 'move' ? 1 : 2; u.tgt = 0;
+          u.tx = Math.max(0, Math.min(N * T - 1, c.x)); u.ty = Math.max(0, Math.min(N * T - 1, c.y));
+        }
+      }
+    }
+  }
+
+  function step(w) {
+    for (const c of w.queue) { w.cmdLog.push(c); applyCmd(w, c); }
+    w.queue.length = 0;
+    const low = isLow(w.tick);
+    if (low !== w.lowFlag) { w.lowFlag = low; caches.delete(w); }
+    if (w.over < 0) {
+      economy(w, low); production(w); fight(w, low);
+      cleanup(w);
+    }
+    w.tick++;
+  }
+
+  function economy(w, low) {
+    if (w.tick % 30 !== 0) return;
+    for (let p = 0; p < 2; p++) { w.pearls[p] += 3; w.earned[p] += 3; }
+    if (!low) return;
+    for (const b of w.buildings) {
+      if (b.type !== 'rig' || w.tick < b.ready) continue;
+      const n = w.nodes[b.anchor], take = Math.min(6, n.left);
+      n.left -= take; n.gathered += take; w.pearls[b.owner] += take; w.earned[b.owner] += take;
+    }
+  }
+  function production(w) {
+    for (let p = 0; p < 2; p++) {
+      const q = w.queues[p]; if (!q.length) continue;
+      if (--q[0].left <= 0) { spawnUnit(w, q[0].kind, p); q.shift(); }
+    }
+  }
+  function fight(w, low) {
+    const byId = new Map();
+    for (const u of w.units) byId.set(u.id, u);
+    for (const b of w.buildings) byId.set(b.id, b);
+    const foes = [[], []];
+    for (const u of w.units) foes[u.owner].push(u);
+    for (const b of w.buildings) foes[b.owner].push(b);
+    for (const u of w.units) {
+      if (u.hp <= 0) continue;
+      const k = KIND[KIND_BY_ID[u.k]];
+      if (u.cd > 0) u.cd--;
+      const tileOk = passable(k.cls, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), low);
+      const sp = tileOk ? k.speed : Math.trunc((k.speed * 4) / 10);
+      if (!tileOk) { // stranded: wade to nearest passable tile, cannot attack
+        const t = nearestPassable(k.cls, low, (u.x / T) | 0, (u.y / T) | 0);
+        if (t >= 0) moveToward(u, (t % N) * T + 500, ((t / N) | 0) * T + 500, sp);
+        continue;
+      }
+      if (u.ord === 1) { goTo(w, u, k, sp, low, u.tx, u.ty) && (u.ord = 0); continue; }
+      let tg = u.tgt ? byId.get(u.tgt) : null;
+      if (tg && (tg.hp <= 0 || tg.owner === u.owner || distSq(u.x, u.y, tg.x, tg.y) > LEASH * LEASH)) { tg = null; u.tgt = 0; }
+      if (!tg && (u.id + w.tick) % 6 === 0) { tg = acquire(u, k, foes[1 - u.owner]); u.tgt = tg ? tg.id : 0; }
+      if (tg) {
+        const isB = tg.type !== undefined;
+        const m = isB ? BUILD_MULT[u.k] : MULT[u.k][tg.k];
+        if (m === 0) { u.tgt = 0; continue; }
+        if (distSq(u.x, u.y, tg.x, tg.y) <= k.range * k.range) {
+          if (u.cd === 0) {
+            let pc = m;
+            if (u.k === 0 && low) pc = Math.trunc(pc * 13 / 10);
+            if (u.k === 1 && !low) pc = Math.trunc(pc * 13 / 10);
+            tg.hp -= Math.max(1, Math.trunc((k.dmg * pc) / 100)); u.cd = k.cd;
+          }
+        } else goTo(w, u, k, sp, low, tg.x, tg.y);
+      } else if (u.ord === 2) { if (goTo(w, u, k, sp, low, u.tx, u.ty)) u.ord = 0; }
+    }
+    for (const b of w.buildings) {
+      if (b.type !== 'light') continue;
+      if (b.cd > 0) b.cd--;
+      if (b.cd > 0) continue;
+      let best = null, bd = LIGHT_ATK.range * LIGHT_ATK.range + 1;
+      for (const u of foes[1 - b.owner]) { if (u.type !== undefined) continue; const d = distSq(b.x, b.y, u.x, u.y); if (d < bd || (d === bd && best && u.id < best.id)) { bd = d; best = u; } }
+      if (best) { best.hp -= LIGHT_ATK.dmg; b.cd = LIGHT_ATK.cd; }
+    }
+  }
+  function acquire(u, k, list) {
+    let best = null, bd = AGGRO * AGGRO + 1, bu = false;
+    for (const t of list) {
+      if (t.hp <= 0) continue;
+      const isB = t.type !== undefined;
+      if ((isB ? BUILD_MULT[u.k] : MULT[u.k][t.k]) === 0) continue;
+      const d = distSq(u.x, u.y, t.x, t.y);
+      if (d > AGGRO * AGGRO) continue;
+      const better = !best || (bu && !isB) || (bu === isB && (d < bd || (d === bd && t.id < best.id)));
+      if (better) { best = t; bd = d; bu = isB; }
+    }
+    return best;
+  }
+  // returns true when arrived
+  function goTo(w, u, k, sp, low, px, py) {
+    if (k.cls === 2) return moveToward(u, px, py, sp);
+    const tx = Math.min(N - 1, Math.max(0, (px / T) | 0)), ty = Math.min(N - 1, Math.max(0, (py / T) | 0));
+    const s = nextStep(w, u, k.cls, tx, ty, low);
+    if (!s) return false; // no route at this tide: wait
+    if (s.done) { const a = moveToward(u, tx * T + 500, ty * T + 500, sp); return a; }
+    moveToward(u, s.x, s.y, sp); return false;
+  }
+  function cleanup(w) {
+    const before = w.units.length;
+    w.units = w.units.filter((u) => u.hp > 0);
+    w.dead += before - w.units.length;
+    for (const b of w.buildings) if (b.hp <= 0 && b.type === 'rig') { const n = w.nodes[b.anchor]; n.owner = -1; n.bid = 0; }
+    w.buildings = w.buildings.filter((b) => b.hp > 0 || (b.type === 'light' && false));
+    for (let p = 0; p < 2; p++) {
+      if (!w.buildings.some((b) => b.type === 'light' && b.owner === p)) { w.over = w.tick; w.winner = 1 - p; }
+    }
+  }
+
+  function hashExtra(w, mix) {
+    mix(w.over); mix(w.winner); mix(w.pearls[0]); mix(w.pearls[1]); mix(w.earned[0]); mix(w.earned[1]); mix(w.spent[0]); mix(w.spent[1]);
+    for (const u of w.units) { mix(u.k); mix(u.cd); mix(u.ord); mix(u.tgt); }
+    for (const b of w.buildings) { mix(b.id); mix(b.owner); mix(b.hp); mix(b.cd); mix(b.ready); }
+    for (const n of w.nodes) { mix(n.left); mix(n.owner); mix(n.bid); mix(n.gathered); }
+    for (const q of w.queues) { mix(q.length); for (const e of q) { mix(KIND[e.kind].id); mix(e.left); } }
+  }
+  function invariants(w) {
+    const bad = [];
+    for (let p = 0; p < 2; p++) {
+      if (w.earned[p] - w.spent[p] !== w.pearls[p]) bad.push('pearl conservation p' + p);
+      if (w.pearls[p] < 0) bad.push('negative pearls');
+    }
+    for (const n of w.nodes) if (n.left + n.gathered !== NODE_PEARLS) bad.push('node pearls');
+    for (const u of w.units) {
+      const k = KIND[KIND_BY_ID[u.k]];
+      if (u.hp > k.hp) bad.push('hp above max ' + u.id);
+    }
+    return bad;
+  }
+
+  TL.match = { N, T, terrain, LIGHT, ANCHORS, KIND, KIND_BY_ID, MULT, RIG_COST, passable, isLow, setup, step, applyCmd, hashExtra, invariants, nearestPassable, flowFor, LAND, SHOAL, DEEP };
+})(globalThis);
+
+(function (g) {
+  'use strict';
+  const TL = (g.TL = g.TL || {});
   const SCHEMA = 1;
   const MAP_W = 64000, MAP_H = 64000; // milli-units, integers only
   const SRC_PRIO = { script: 1, ai: 2, player: 3 };
@@ -67,6 +410,7 @@
       rng: TL.rng.make(seed), nextId: 1,
       units: [], spawned: 0, dead: 0, cmdLog: [], queue: [],
     };
+    if (opts.match) { TL.match.setup(w); return w; }
     const n = opts.units === undefined ? 24 : opts.units;
     for (let i = 0; i < n; i++) {
       const kinds = Object.keys(UNIT_KINDS);
@@ -85,7 +429,11 @@
 
   // All commands, from every source, enter here. Applied at the start of the next tick.
   function enqueue(w, cmd) {
-    w.queue.push({ t: w.tick, src: cmd.src, type: cmd.type, ids: cmd.ids.slice(), x: cmd.x | 0, y: cmd.y | 0 });
+    const c = { t: w.tick, src: cmd.src, type: cmd.type, ids: (cmd.ids || []).slice(), x: cmd.x | 0, y: cmd.y | 0 };
+    if (cmd.p !== undefined) c.p = cmd.p;
+    if (cmd.kind !== undefined) c.kind = cmd.kind;
+    if (cmd.anchor !== undefined) c.anchor = cmd.anchor;
+    w.queue.push(c);
   }
 
   function applyCmd(w, c) {
@@ -104,6 +452,7 @@
   }
 
   function step(w) {
+    if (w.match) return TL.match.step(w);
     for (const c of w.queue) { w.cmdLog.push(c); applyCmd(w, c); }
     w.queue.length = 0;
     for (const u of w.units) {
@@ -125,6 +474,7 @@
     let h = 0x811c9dc5;
     const mix = (v) => { h ^= v & 0xffffffff; h = Math.imul(h, 0x01000193) >>> 0; };
     mix(w.tick); mix(w.rng.s); mix(w.nextId); mix(w.spawned); mix(w.dead);
+    if (w.match) TL.match.hashExtra(w, mix);
     for (const u of w.units) { mix(u.id); mix(u.owner); mix(u.x); mix(u.y); mix(u.hp); mix(u.tx); mix(u.ty); mix(u.prio); mix(u.lockUntil); }
     return h >>> 0;
   }
@@ -155,6 +505,7 @@
       if (u.hp < 0) bad.push('negative hp ' + u.id);
     }
     if (w.units.length !== w.spawned - w.dead) bad.push('unit count mismatch');
+    if (w.match) bad.push(...TL.match.invariants(w));
     const L = TL.tide.level(w.tick);
     if (L !== TL.tide.level(w.tick + TL.tide.PERIOD)) bad.push('tide not periodic');
     return bad;
@@ -162,32 +513,344 @@
 
   TL.sim = { SCHEMA, MAP_W, MAP_H, UNIT_KINDS, create, spawn, enqueue, step, hash, snapshot, restore, replay, checkInvariants };
 })(globalThis);
-</script>
-<script>
-(function(){
+
+(function (g) {
   'use strict';
-  var BUILD='m0';
-  var HZ=30, DT=1000/HZ;
-  var w=TL.sim.create(1), acc=0, last=0;
-  var cv=document.getElementById('c'), ctx=cv.getContext('2d'), hud=document.getElementById('hud');
-  function resize(){cv.width=innerWidth;cv.height=innerHeight}
-  addEventListener('resize',resize);resize();
-  cv.addEventListener('pointerdown',function(e){
-    var x=Math.floor(e.clientX/cv.width*TL.sim.MAP_W), y=Math.floor(e.clientY/cv.height*TL.sim.MAP_H);
-    TL.sim.enqueue(w,{src:'player',type:'move',ids:w.units.filter(function(u){return u.owner===0}).map(function(u){return u.id}),x:x,y:y});
-  });
-  // Simulation advances only in fixed steps; rendering never touches sim state.
-  function frame(t){
-    if(!last)last=t; acc+=Math.min(t-last,250); last=t;
-    while(acc>=DT){TL.sim.step(w);acc-=DT}
-    var L=TL.tide.level(w.tick);
-    ctx.fillStyle='rgb('+(8+L/40|0)+','+(40+L/8|0)+','+(60+L/6|0)+')';ctx.fillRect(0,0,cv.width,cv.height);
-    for(var i=0;i<w.units.length;i++){var u=w.units[i];
-      ctx.fillStyle=u.owner?'#f66':'#6cf';ctx.fillRect(u.x/TL.sim.MAP_W*cv.width-4,u.y/TL.sim.MAP_H*cv.height-4,8,8)}
-    hud.textContent='Tideline '+BUILD+' · tick '+w.tick+' · tide '+L+'/1000 · hash '+TL.sim.hash(w).toString(16);
-    requestAnimationFrame(frame);
+  const TL = (g.TL = g.TL || {});
+  const M = () => TL.match;
+  // A bot reads the world and enqueues commands with src 'ai'. It never mutates the world directly.
+  // cfg: { strat: 'crab'|'skiff'|'kite'|'adaptive', every: ticks between decisions, wave: army size to attack, tideAware: bool }
+  const PRESET = {
+    easy:   { strat: 'crab',     every: 90, wave: 12, tideAware: false, rigs: 1 },
+    normal: { strat: 'adaptive', every: 60, wave: 9,  tideAware: false, rigs: 2 },
+    hard:   { strat: 'adaptive', every: 30, wave: 7,  tideAware: true,  rigs: 3 },
+    lazy:   { strat: 'adaptive', every: 180, wave: 8, tideAware: true,  rigs: 2 },
+  };
+  function make(p, cfg, seed) {
+    const base = typeof cfg === 'string' ? PRESET[cfg] : cfg;
+    const r = TL.rng.make(((seed || 0) * 2654435761 + p * 97 + 1) >>> 0);
+    // per-match personality jitter drawn from the bot's own RNG (never the world's)
+    const c = Object.assign({}, base, { wave: base.wave + TL.rng.int(r, 5) - 2, phase: TL.rng.int(r, base.every) });
+    return { p, cfg: c, cmds: 0, attacking: false, scout: 0 };
   }
+
+  function think(w, bot) {
+    const m = M(), c = bot.cfg, p = bot.p, e = 1 - p;
+    if (w.over >= 0 || (w.tick + c.phase) % c.every !== 0) return;
+    const send = (cmd) => { cmd.src = 'ai'; cmd.p = p; TL.sim.enqueue(w, cmd); bot.cmds++; };
+    const mine = w.units.filter((u) => u.owner === p);
+    const theirs = w.units.filter((u) => u.owner === e);
+    const home = m.LIGHT[p], hx = home.tx * m.T + 500, hy = home.ty * m.T + 500;
+    const el = w.buildings.find((b) => b.type === 'light' && b.owner === e);
+    const low = m.isLow(w.tick);
+
+    // 1. defend
+    const threat = theirs.filter((u) => (u.x - hx) ** 2 + (u.y - hy) ** 2 < 7000 * 7000);
+    if (threat.length && mine.length) {
+      const t = threat[0];
+      send({ type: 'amove', ids: mine.map((u) => u.id), x: t.x, y: t.y });
+      bot.attacking = false;
+    }
+
+    // 2. economy: claim nearest free anchors, need a unit nearby
+    const myRigs = w.nodes.filter((n) => n.owner === p).length;
+    if (!threat.length && myRigs < c.rigs && w.pearls[p] >= m.RIG_COST) {
+      const free = m.ANCHORS.map((a, i) => ({ a, i, d: (a.tx - home.tx) ** 2 + (a.ty - home.ty) ** 2 }))
+        .filter((o) => w.nodes[o.i].owner < 0 && w.nodes[o.i].left > 0).sort((x, y) => x.d - y.d || x.i - y.i);
+      if (free.length) {
+        const o = free[0], ax = o.a.tx * m.T + 500, ay = o.a.ty * m.T + 500;
+        const near = mine.find((u) => (u.x - ax) ** 2 + (u.y - ay) ** 2 <= 3400 * 3400);
+        if (near) send({ type: 'build', anchor: o.i });
+        else {
+          // send one unit that can reach the anchor
+          const scout = mine.filter((u) => u.k === 2 || m.passable(m.KIND[m.KIND_BY_ID[u.k]].cls, o.a.ty * m.N + o.a.tx, low)).sort((x, y) => x.id - y.id)[0];
+          if (scout && !bot.scout) { send({ type: 'move', ids: [scout.id], x: ax, y: ay }); bot.scout = scout.id; }
+          else if (scout && bot.scout && !mine.some((u) => u.id === bot.scout)) bot.scout = 0;
+        }
+      }
+    }
+
+    // 3. production
+    let kind = c.strat;
+    if (kind === 'adaptive') {
+      const cnt = [0, 0, 0]; for (const u of theirs) cnt[u.k]++;
+      const big = cnt.indexOf(Math.max(...cnt));
+      kind = Math.max(...cnt) === 0 ? 'crab' : ['kite', 'crab', 'skiff'][big]; // counters: kite>crab, crab>skiff, skiff>kite
+    }
+    if (w.queues[p].length < 2 && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
+
+    // 4. attack waves
+    const army = mine.filter((u) => u.ord !== 1);
+    const needLow = c.tideAware && army.some((u) => u.k === 0);
+    if (!threat.length && el && army.length >= c.wave && (!needLow || low)) {
+      if (!bot.attacking) { send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
+    }
+    if (bot.attacking && army.length < Math.max(2, c.wave >> 1)) {
+      bot.attacking = false;
+      if (mine.length) send({ type: 'amove', ids: mine.map((u) => u.id), x: hx, y: hy });
+    }
+    if (bot.attacking && el && (w.tick % (c.every * 4) === 0)) send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y });
+  }
+  TL.bot = { PRESET, make, think };
+})(globalThis);
+</script>
+<script>(function () {
+  'use strict';
+  var M = TL.match, N = M.N, T = M.T, HZ = 30, DT = 1000 / HZ;
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var $ = function (id) { return document.getElementById(id); };
+  var G = { w: null, bots: null, diff: 'normal', sel: {}, mode: '', msg: '', msgT: 0, fx: [], acc: 0, last: 0, cam: { x: 32, y: 32, z: 1 }, keys: {}, drag: null, speed: 1, muted: false, started: false, seed: 1 };
+  var COL = { me: '#4fd8ff', foe: '#ff5a5a' };
+
+  // ---------- audio (procedural) ----------
+  var AC = null, master = null, amb = null;
+  function audio() {
+    if (AC || G.muted) return;
+    try {
+      AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
+      var len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0), s = 1;
+      for (var i = 0; i < len; i++) { s = (s * 16807) % 2147483647; d[i] = (s / 2147483647) * 2 - 1; }
+      var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+      var f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400; var gn = AC.createGain(); gn.gain.value = 0.08;
+      src.connect(f); f.connect(gn); gn.connect(master); src.start(); amb = { f: f, g: gn };
+    } catch (e) { AC = null; }
+  }
+  function tone(freq, dur, type, vol, slide) {
+    if (!AC || G.muted) return;
+    var o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+    g.gain.setValueAtTime(vol || 0.15, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  }
+  var SFX = {
+    click: function () { tone(660, 0.07, 'triangle', 0.12); },
+    order: function () { tone(440, 0.09, 'square', 0.08, 1.5); },
+    err: function () { tone(140, 0.18, 'sawtooth', 0.1, 0.7); },
+    shot0: function () { tone(180, 0.08, 'square', 0.06, 0.6); },
+    shot1: function () { tone(320, 0.09, 'triangle', 0.06, 0.5); },
+    shot2: function () { tone(900, 0.05, 'sine', 0.05, 0.7); },
+    boom: function () { tone(90, 0.5, 'sawtooth', 0.2, 0.3); },
+    spawn: function () { tone(520, 0.12, 'sine', 0.1, 1.6); },
+    tide: function (up) { tone(up ? 300 : 500, 0.9, 'sine', 0.1, up ? 1.6 : 0.6); },
+    win: function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { tone(f, 0.4, 'triangle', 0.15); }, i * 150); }); },
+    lose: function () { [392, 330, 262, 196].forEach(function (f, i) { setTimeout(function () { tone(f, 0.5, 'sawtooth', 0.1); }, i * 200); }); }
+  };
+
+  // ---------- terrain pre-render ----------
+  var terr = document.createElement('canvas'); terr.width = N * 16; terr.height = N * 16;
+  (function () {
+    var c = terr.getContext('2d'), r = 1;
+    function rnd() { r = (r * 16807) % 2147483647; return r / 2147483647; }
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var t = M.terrain[y * N + x]; if (t === M.DEEP) continue;
+      var v = (rnd() * 18) | 0;
+      c.fillStyle = t === M.LAND ? 'rgb(' + (74 + v) + ',' + (132 + v) + ',' + (84 + v / 2) + ')' : 'rgb(' + (205 + v) + ',' + (186 + v) + ',' + (132 + v) + ')';
+      c.fillRect(x * 16, y * 16, 16, 16);
+      if (t === M.LAND && rnd() < 0.18) { c.fillStyle = 'rgba(30,70,40,.35)'; c.beginPath(); c.arc(x * 16 + 8, y * 16 + 8, 3 + rnd() * 3, 0, 7); c.fill(); }
+    }
+  })();
+
+  // ---------- helpers ----------
+  function view() { var s = Math.min(cv.width, cv.height - 0) / N * G.cam.z; return { s: s, ox: cv.width / 2 - G.cam.x * s, oy: cv.height / 2 - G.cam.y * s }; }
+  function toScr(mx, my) { var v = view(); return [v.ox + mx / T * v.s, v.oy + my / T * v.s]; }
+  function toMap(sx, sy) { var v = view(); return [(sx - v.ox) / v.s * T, (sy - v.oy) / v.s * T]; }
+  function say(t) { G.msg = t; G.msgT = 90; }
+  function myUnits() { return G.w.units.filter(function (u) { return u.owner === 0; }); }
+  function selIds() { return G.w.units.filter(function (u) { return u.owner === 0 && G.sel[u.id]; }).map(function (u) { return u.id; }); }
+  function cmd(c) { c.src = 'player'; c.p = 0; TL.sim.enqueue(G.w, c); }
+
+  // ---------- input ----------
+  function pos(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  cv.addEventListener('pointerdown', function (e) {
+    audio(); if (!G.started || G.w.over >= 0) return;
+    var p = pos(e), m = toMap(p[0], p[1]);
+    if (e.button === 2) { order(m, G.mode === 'amove'); G.mode = ''; return; }
+    if (G.mode === 'build') { G.mode = ''; claimAt(m); return; }
+    if (G.mode === 'amove') { order(m, true); G.mode = ''; return; }
+    G.drag = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
+  });
+  cv.addEventListener('pointermove', function (e) { if (G.drag) { var p = pos(e); G.drag.x1 = p[0]; G.drag.y1 = p[1]; } G.mouse = pos(e); });
+  addEventListener('pointerup', function (e) {
+    if (!G.drag) return; var d = G.drag; G.drag = null;
+    var x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+    var click = (x1 - x0) < 6 && (y1 - y0) < 6; if (!e.shiftKey) G.sel = {}; var n = 0;
+    myUnits().forEach(function (u) {
+      var s = toScr(u.x, u.y);
+      var hit = click ? (Math.abs(s[0] - d.x0) < 14 && Math.abs(s[1] - d.y0) < 14) : (s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1);
+      if (hit) { G.sel[u.id] = 1; n++; }
+    });
+    if (n) SFX.click();
+  });
+  cv.addEventListener('wheel', function (e) { e.preventDefault(); G.cam.z = Math.max(1, Math.min(3, G.cam.z * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
+  addEventListener('keydown', function (e) {
+    audio(); G.keys[e.key.toLowerCase()] = 1; var k = e.key.toLowerCase();
+    if (!G.started) return;
+    if (k === '1') trainKind('crab'); else if (k === '2') trainKind('skiff'); else if (k === '3') trainKind('kite');
+    else if (k === 'r') { G.mode = 'build'; say('點選珍珠錨點（需要有我方單位在附近）'); }
+    else if (k === 'a') { G.mode = 'amove'; say('點選攻擊移動的目標'); }
+    else if (k === 's') { var ids = selIds(); if (ids.length) cmd({ type: 'stop', ids: ids }); }
+    else if (k === 'escape') { G.mode = ''; G.sel = {}; }
+    else if (k === 'm') { G.muted = !G.muted; say(G.muted ? '靜音' : '音效開啟'); }
+    else if (k === 'f') { G.sel = {}; myUnits().forEach(function (u) { G.sel[u.id] = 1; }); }
+    else if (k === ' ') { var l = M.LIGHT[0]; G.cam.x = l.tx; G.cam.y = l.ty; e.preventDefault(); }
+  });
+  addEventListener('keyup', function (e) { G.keys[e.key.toLowerCase()] = 0; });
+  function order(m, attack) {
+    var ids = selIds(); if (!ids.length) { SFX.err(); say('先選取單位（拖曳框選，或按 F 全選）'); return; }
+    cmd({ type: attack ? 'amove' : 'move', ids: ids, x: Math.round(m[0]), y: Math.round(m[1]) }); SFX.order();
+    G.fx.push({ t: 0, k: 'ping', x: m[0], y: m[1], c: attack ? '#ff9' : '#8f8' });
+  }
+  function claimAt(m) {
+    var best = -1, bd = 1e18;
+    M.ANCHORS.forEach(function (a, i) { var d = Math.pow(a.tx * T + 500 - m[0], 2) + Math.pow(a.ty * T + 500 - m[1], 2); if (d < bd) { bd = d; best = i; } });
+    if (best < 0 || bd > 3500 * 3500) { SFX.err(); say('附近沒有錨點'); return; }
+    var n = G.w.nodes[best];
+    if (n.owner >= 0) { SFX.err(); say('錨點已被佔用'); return; }
+    if (G.w.pearls[0] < M.RIG_COST) { SFX.err(); say('珍珠不足（需要 ' + M.RIG_COST + '）'); return; }
+    var a = M.ANCHORS[best], ax = a.tx * T + 500, ay = a.ty * T + 500;
+    var near = myUnits().some(function (u) { return Math.pow(u.x - ax, 2) + Math.pow(u.y - ay, 2) <= 3500 * 3500; });
+    if (!near) { SFX.err(); say('需要有我方單位在錨點附近：先把單位移過去'); return; }
+    cmd({ type: 'build', anchor: best }); SFX.click(); say('架設採珠機（只在退潮時採集）');
+  }
+  function trainKind(kind) {
+    var k = M.KIND[kind];
+    if (G.w.pearls[0] < k.cost) { SFX.err(); say('珍珠不足（需要 ' + k.cost + '）'); return; }
+    if (G.w.queues[0].length >= 5) { SFX.err(); say('生產佇列已滿'); return; }
+    cmd({ type: 'train', kind: kind }); SFX.click();
+  }
+  ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).addEventListener('click', function () { audio(); trainKind(k); }); });
+  $('b-rig').addEventListener('click', function () { audio(); G.mode = 'build'; say('點選珍珠錨點（需要有我方單位在附近）'); });
+  $('b-amove').addEventListener('click', function () { audio(); G.mode = 'amove'; say('點選攻擊移動的目標'); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-diff]'), function (b) {
+    b.addEventListener('click', function () { audio(); start(b.getAttribute('data-diff')); });
+  });
+  $('again').addEventListener('click', function () { $('end').style.display = 'none'; $('start').style.display = 'flex'; G.started = false; });
+
+  function start(diff) {
+    G.diff = diff; G.seed = (Date.now() % 100000) + 1;
+    G.w = TL.sim.create(G.seed, { match: true }); G.bots = [TL.bot.make(1, diff, G.seed)];
+    G.sel = {}; G.fx = []; G.acc = 0; G.last = 0; G.started = true; G.endShown = false; G.prevLow = M.isLow(0);
+    G.cam = { x: M.LIGHT[0].tx, y: M.LIGHT[0].ty, z: 1.4 };
+    $('start').style.display = 'none'; SFX.spawn(); say('目標：摧毀敵方燈塔。注意右上的潮汐倒數');
+    G.prevCd = {}; G.prevHp = {};
+  }
+
+  // ---------- fx from sim deltas (cosmetic only; never feeds back) ----------
+  function observe() {
+    var w = G.w, byId = {};
+    w.units.forEach(function (u) { byId[u.id] = u; });
+    w.units.forEach(function (u) {
+      var pc = G.prevCd[u.id];
+      if (pc !== undefined && u.cd > pc) {
+        var tg = u.tgt ? (byId[u.tgt] || w.buildings.filter(function (b) { return b.id === u.tgt; })[0]) : null;
+        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me }); if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](); }
+      }
+      G.prevCd[u.id] = u.cd;
+      var ph = G.prevHp[u.id]; if (ph !== undefined && u.hp < ph) G.fx.push({ t: 0, k: 'hit', x: u.x, y: u.y });
+      G.prevHp[u.id] = u.hp;
+    });
+    for (var id in G.prevHp) if (!byId[id] && !w.buildings.some(function (b) { return String(b.id) === id; })) { delete G.prevHp[id]; delete G.prevCd[id]; }
+    var low = M.isLow(w.tick); if (low !== G.prevLow) { G.prevLow = low; SFX.tide(!low); say(low ? '退潮：淺灘露出，陸橋開通' : '漲潮：陸橋淹沒，地面單位被困'); }
+  }
+
+  // ---------- render ----------
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
+    if (!G.w) { ctx.fillStyle = '#06141c'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
+    if (!G.last) G.last = ts; var dt = Math.min(ts - G.last, 250); G.last = ts;
+    if (G.started) {
+      G.acc += dt * G.speed;
+      while (G.acc >= DT && G.w.over < 0) { G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); observe(); G.acc -= DT; }
+      if (G.acc > DT) G.acc = 0;
+    }
+    var sp = 0.35 * dt / 16 * 1; if (G.keys['arrowleft'] || G.keys['q']) G.cam.x -= sp; if (G.keys['arrowright'] || G.keys['d']) G.cam.x += sp; if (G.keys['arrowup'] || G.keys['w']) G.cam.y -= sp; if (G.keys['arrowdown'] || G.keys['x']) G.cam.y += sp;
+    draw(ts);
+    if (G.w.over >= 0 && !G.endShown) { G.endShown = true; var won = G.w.winner === 0; won ? SFX.win() : SFX.lose(); SFX.boom(); $('end-t').textContent = won ? '勝利' : '敗北'; $('end-s').textContent = '對戰 ' + (G.w.over / 1800).toFixed(1) + ' 分鐘 · 難度 ' + G.diff; $('end').style.display = 'flex'; }
+  }
+  function draw(ts) {
+    var w = G.w, v = view(), L = TL.tide.level(w.tick), low = M.isLow(w.tick);
+    // deep water
+    var g = ctx.createLinearGradient(0, 0, 0, cv.height); var k = L / 1000;
+    g.addColorStop(0, 'rgb(' + (10 + k * 6 | 0) + ',' + (60 + k * 30 | 0) + ',' + (96 + k * 30 | 0) + ')'); g.addColorStop(1, 'rgb(' + (6 + k * 4 | 0) + ',' + (40 + k * 24 | 0) + ',' + (72 + k * 24 | 0) + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.save(); ctx.globalAlpha = 0.07; ctx.strokeStyle = '#bff'; ctx.lineWidth = 1;
+    for (var i = 0; i < 40; i++) { var yy = (i * 53 + ts * 0.02 * (1 + (i % 3))) % (cv.height + 40) - 20; ctx.beginPath(); for (var x = 0; x <= cv.width; x += 24) ctx.lineTo(x, yy + Math.sin(x * 0.02 + ts * 0.002 + i) * 4); ctx.stroke(); } ctx.restore();
+    // islands + shoals
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(terr, v.ox, v.oy, N * v.s, N * v.s);
+    // tide overlay on shoal tiles
+    var a = 0.15 + k * 0.78; ctx.fillStyle = 'rgba(' + (24 + k * 10 | 0) + ',' + (92 + k * 30 | 0) + ',' + (130 + k * 20 | 0) + ',' + a.toFixed(3) + ')';
+    for (var ty = 0; ty < N; ty++) for (var tx = 0; tx < N; tx++) if (M.terrain[ty * N + tx] === M.SHOAL) ctx.fillRect(v.ox + tx * v.s - 0.5, v.oy + ty * v.s - 0.5, v.s + 1, v.s + 1);
+    // foam line at land edge
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.15 + 0.15 * Math.sin(ts * 0.003)) + ')'; ctx.lineWidth = 1;
+    // anchors / nodes
+    M.ANCHORS.forEach(function (an, i) {
+      var s = toScr(an.tx * T + 500, an.ty * T + 500), n = w.nodes[i], r = v.s * 0.5;
+      ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 7); ctx.fillStyle = n.left > 0 ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.2)'; ctx.fill();
+      ctx.strokeStyle = n.owner < 0 ? '#fff' : (n.owner ? COL.foe : COL.me); ctx.lineWidth = 2; ctx.setLineDash(n.owner < 0 ? [4, 4] : []); ctx.stroke(); ctx.setLineDash([]);
+      if (n.left > 0) { ctx.fillStyle = '#fff8'; ctx.beginPath(); ctx.arc(s[0], s[1], r * 0.25 + (n.left / 2400) * r * 0.35, 0, 7); ctx.fill(); }
+    });
+    // buildings
+    w.buildings.forEach(function (b) {
+      var s = toScr(b.x, b.y), c = b.owner ? COL.foe : COL.me;
+      if (b.type === 'light') {
+        var r = v.s * 1.1; ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(s[0] + 4, s[1] + 6, r * 0.8, r * 0.4, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.moveTo(s[0] - r * 0.5, s[1] + r * 0.6); ctx.lineTo(s[0] - r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.5, s[1] + r * 0.6); ctx.fill();
+        ctx.fillStyle = c; ctx.fillRect(s[0] - r * 0.4, s[1] - r * 0.2, r * 0.8, r * 0.28); ctx.fillStyle = '#fff6a0'; ctx.fillRect(s[0] - r * 0.22, s[1] - r * 1.22, r * 0.44, r * 0.26);
+        var ang = ts * 0.002 * (b.owner ? -1 : 1); ctx.fillStyle = 'rgba(255,246,160,.18)'; ctx.beginPath(); ctx.moveTo(s[0], s[1] - r * 1.1); ctx.arc(s[0], s[1] - r * 1.1, r * 3, ang, ang + 0.5); ctx.fill();
+        bar(s[0], s[1] - r * 1.5, r * 1.4, b.hp / 1500, c);
+      } else {
+        var rr = v.s * 0.38; ctx.fillStyle = '#2b3a48'; ctx.fillRect(s[0] - rr, s[1] - rr, rr * 2, rr * 2); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(s[0] - rr, s[1] - rr, rr * 2, rr * 2);
+        if (w.tick < b.ready) { ctx.fillStyle = '#fff8'; ctx.fillRect(s[0] - rr, s[1] + rr + 2, rr * 2 * (1 - (b.ready - w.tick) / 90), 3); }
+        else if (low) { ctx.fillStyle = '#ffe9a0'; ctx.beginPath(); ctx.arc(s[0], s[1] - rr - 4 - (ts * 0.02 % 8), 2, 0, 7); ctx.fill(); }
+        if (b.hp < 300) bar(s[0], s[1] - rr - 6, rr * 2, b.hp / 300, c);
+      }
+    });
+    // units
+    var order = w.units.slice().sort(function (p, q) { return (p.k === 2) - (q.k === 2) || p.y - q.y; });
+    order.forEach(function (u) {
+      var s = toScr(u.x, u.y), c = u.owner ? COL.foe : COL.me, r = v.s * 0.3, fly = u.k === 2 ? -v.s * 0.35 : 0;
+      var tileOk = M.passable(M.KIND[M.KIND_BY_ID[u.k]].cls, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), low);
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s[0], s[1] + r * 0.6, r * 0.9, r * 0.4, 0, 0, 7); ctx.fill();
+      ctx.save(); ctx.translate(s[0], s[1] + fly); if (!tileOk) ctx.globalAlpha = 0.6 + 0.2 * Math.sin(ts * 0.01);
+      ctx.fillStyle = c; ctx.strokeStyle = '#0a1a24'; ctx.lineWidth = 1.5; ctx.beginPath();
+      if (u.k === 0) { for (var j = 0; j < 6; j++) { var a2 = j / 6 * 6.283; ctx.lineTo(Math.cos(a2) * r * 1.1, Math.sin(a2) * r * 1.1); } }
+      else if (u.k === 1) { ctx.moveTo(r * 1.3, 0); ctx.lineTo(-r, r * 0.8); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r, -r * 0.8); }
+      else { ctx.moveTo(0, -r * 1.2); ctx.lineTo(r * 0.9, 0); ctx.lineTo(0, r * 1.2); ctx.lineTo(-r * 0.9, 0); }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      if (G.sel[u.id]) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1] + fly, r * 1.6, 0, 7); ctx.stroke(); }
+      var mx = M.KIND[M.KIND_BY_ID[u.k]].hp; if (u.hp < mx) bar(s[0], s[1] + fly - r * 1.6, r * 2.2, u.hp / mx, c);
+    });
+    // fx
+    G.fx = G.fx.filter(function (f) { f.t++; return f.t < (f.k === 'ping' ? 24 : 8); });
+    G.fx.forEach(function (f) {
+      var s = toScr(f.x, f.y);
+      if (f.k === 'shot') { var s2 = toScr(f.x2, f.y2); ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke(); ctx.globalAlpha = 1; }
+      else if (f.k === 'hit') { ctx.fillStyle = '#fff'; ctx.globalAlpha = 1 - f.t / 8; ctx.beginPath(); ctx.arc(s[0], s[1], 3 + f.t, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      else { ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 24; ctx.beginPath(); ctx.arc(s[0], s[1], 4 + f.t, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    });
+    if (G.drag) { ctx.strokeStyle = '#fff'; ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; var d = G.drag; ctx.fillRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); ctx.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
+    // darkness at high tide edges: vignette
+    var vg = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.4, cv.width / 2, cv.height / 2, cv.height * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,20,.45)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, cv.width, cv.height);
+    hud(L, low);
+    if (amb) { amb.f.frequency.value = 250 + L * 0.5; amb.g.gain.value = G.muted ? 0 : 0.05 + L / 1000 * 0.07; }
+    if (G.msgT > 0) G.msgT--;
+  }
+  function bar(x, y, wd, f, c) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x - wd / 2, y, wd, 4); ctx.fillStyle = f > 0.5 ? '#6f6' : f > 0.25 ? '#fd4' : '#f55'; ctx.fillRect(x - wd / 2, y, wd * Math.max(0, f), 4); }
+  function hud(L, low) {
+    var w = G.w, left = TL.tide.ticksUntil(w.tick, !low) / 30;
+    $('h-pearl').textContent = '珍珠 ' + w.pearls[0];
+    $('h-tide').textContent = (low ? '退潮 · 淺灘開通' : '漲潮 · 陸橋淹沒') + ' · ' + left.toFixed(0) + ' 秒後' + (low ? '漲潮' : '退潮');
+    $('h-fill').style.width = (L / 10) + '%'; $('h-fill').style.background = low ? '#e8c46a' : '#4fa8e8';
+    var q = w.queues[0]; $('h-queue').textContent = q.length ? '生產中：' + q.map(function (e) { return { crab: '蟹甲', skiff: '浪板', kite: '風箏' }[e.kind]; }).join(' → ') : '';
+    var cnt = [0, 0, 0]; myUnits().forEach(function (u) { cnt[u.k]++; });
+    $('h-army').textContent = '蟹甲 ' + cnt[0] + ' · 浪板 ' + cnt[1] + ' · 風箏 ' + cnt[2] + ' · 已選 ' + selIds().length;
+    $('h-msg').textContent = G.msgT > 0 ? G.msg : (G.mode === 'build' ? '點選錨點' : G.mode === 'amove' ? '點選目標' : '');
+    ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).classList.toggle('off', w.pearls[0] < M.KIND[k].cost); });
+  }
+  window.__tl = { G: G, start: start, step: function (n) { while (n-- > 0 && G.w.over < 0) { G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); } observe(); }, toScr: toScr, toMap: toMap };
   requestAnimationFrame(frame);
-  window.__tl={world:function(){return w},step:function(n){while(n--)TL.sim.step(w)}};
 })();
-</script></body></html>
+</script>
+</body></html>

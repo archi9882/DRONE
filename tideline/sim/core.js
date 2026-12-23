@@ -18,6 +18,7 @@
       rng: TL.rng.make(seed), nextId: 1,
       units: [], spawned: 0, dead: 0, cmdLog: [], queue: [],
     };
+    if (opts.match) { TL.match.setup(w); return w; }
     const n = opts.units === undefined ? 24 : opts.units;
     for (let i = 0; i < n; i++) {
       const kinds = Object.keys(UNIT_KINDS);
@@ -36,7 +37,11 @@
 
   // All commands, from every source, enter here. Applied at the start of the next tick.
   function enqueue(w, cmd) {
-    w.queue.push({ t: w.tick, src: cmd.src, type: cmd.type, ids: cmd.ids.slice(), x: cmd.x | 0, y: cmd.y | 0 });
+    const c = { t: w.tick, src: cmd.src, type: cmd.type, ids: (cmd.ids || []).slice(), x: cmd.x | 0, y: cmd.y | 0 };
+    if (cmd.p !== undefined) c.p = cmd.p;
+    if (cmd.kind !== undefined) c.kind = cmd.kind;
+    if (cmd.anchor !== undefined) c.anchor = cmd.anchor;
+    w.queue.push(c);
   }
 
   function applyCmd(w, c) {
@@ -55,6 +60,7 @@
   }
 
   function step(w) {
+    if (w.match) return TL.match.step(w);
     for (const c of w.queue) { w.cmdLog.push(c); applyCmd(w, c); }
     w.queue.length = 0;
     for (const u of w.units) {
@@ -76,6 +82,7 @@
     let h = 0x811c9dc5;
     const mix = (v) => { h ^= v & 0xffffffff; h = Math.imul(h, 0x01000193) >>> 0; };
     mix(w.tick); mix(w.rng.s); mix(w.nextId); mix(w.spawned); mix(w.dead);
+    if (w.match) TL.match.hashExtra(w, mix);
     for (const u of w.units) { mix(u.id); mix(u.owner); mix(u.x); mix(u.y); mix(u.hp); mix(u.tx); mix(u.ty); mix(u.prio); mix(u.lockUntil); }
     return h >>> 0;
   }
@@ -106,6 +113,7 @@
       if (u.hp < 0) bad.push('negative hp ' + u.id);
     }
     if (w.units.length !== w.spawned - w.dead) bad.push('unit count mismatch');
+    if (w.match) bad.push(...TL.match.invariants(w));
     const L = TL.tide.level(w.tick);
     if (L !== TL.tide.level(w.tick + TL.tide.PERIOD)) bad.push('tide not periodic');
     return bad;
