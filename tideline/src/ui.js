@@ -56,7 +56,7 @@
   })();
 
   // ---------- helpers ----------
-  function view() { var s = Math.min(W, H) / N * G.cam.z; return { s: s, ox: W / 2 - G.cam.x * s, oy: H / 2 - G.cam.y * s }; }
+  function view() { var s = Math.min(W, H) / N * G.cam.z; return { s: s, ox: W / 2 - G.cam.x * s + (G.shx || 0), oy: H / 2 - G.cam.y * s + (G.shy || 0) }; }
   function toScr(mx, my) { var v = view(); return [v.ox + mx / T * v.s, v.oy + my / T * v.s]; }
   function toMap(sx, sy) { var v = view(); return [(sx - v.ox) / v.s * T, (sy - v.oy) / v.s * T]; }
   function say(t) { G.msg = t; G.msgT = 90; }
@@ -169,9 +169,10 @@
   });
   $('again').addEventListener('click', function () { $('end').style.display = 'none'; $('start').style.display = 'flex'; G.started = false; });
 
-  function start(diff) {
-    G.diff = diff; G.seed = (Date.now() % 100000) + 1;
-    G.w = TL.sim.create(G.seed, { match: true }); G.bots = [TL.bot.make(1, diff, G.seed)];
+  function start(diff, tut) {
+    G.diff = diff === 'tutorial' ? 'easy' : diff; G.seed = (Date.now() % 100000) + 1; G.tut = diff === 'tutorial' ? { i: 0, t0: 0, skipped: false } : null;
+    G.w = TL.sim.create(G.seed, { match: true, storm: G.tut ? 0 : undefined }); G.bots = [TL.bot.make(1, G.diff, G.seed)];
+    G.shx = G.shy = G.shake = 0; G.last0 = {};
     G.sel = {}; G.fx = []; G.acc = 0; G.last = 0; G.started = true; G.endShown = false; G.prevLow = M.isLow(0);
     G.cam = { x: M.LIGHT[0].tx, y: M.LIGHT[0].ty, z: 1.4 };
     if (!G.glTried) { G.glTried = true; if (!/[?&]r=2d/.test(location.search) && window.TLGL) { try { G.gl = TLGL.init($('g'), M); } catch (e) { G.gl = null; console.warn('webgl2 init failed, using canvas2d', e); } } }
@@ -195,6 +196,9 @@
       G.prevHp[u.id] = u.hp;
     });
     for (var id in G.prevHp) if (!byId[id] && !w.buildings.some(function (b) { return String(b.id) === id; })) { delete G.prevHp[id]; delete G.prevCd[id]; }
+    w.buildings.forEach(function (b) { var ph = G.prevBHp ? G.prevBHp[b.id] : undefined; if (ph !== undefined && b.hp < ph) { G.shake = Math.max(G.shake || 0, b.type === 'light' ? 7 : 3); G.fx.push({ t: 0, k: 'hit', x: b.x + (Math.random() - .5) * 800, y: b.y + (Math.random() - .5) * 800 }); } (G.prevBHp = G.prevBHp || {})[b.id] = b.hp; });
+    for (var id2 in G.last0) if (!byId[id2]) { var l0 = G.last0[id2]; G.fx.push({ t: 0, k: 'burst', x: l0[0], y: l0[1], u: l0[2] }); G.shake = Math.max(G.shake || 0, 2.5); delete G.last0[id2]; if (l0[2] === 0) SFX.boom(); }
+    w.units.forEach(function (u) { G.last0[u.id] = [u.x, u.y, u.owner]; });
     var low = M.isLow(w.tick); if (low !== G.prevLow) { G.prevLow = low; SFX.tide(!low); say(low ? '退潮：淺灘露出，陸橋開通' : '漲潮：陸橋淹沒，地面單位被困'); }
   }
 
@@ -218,10 +222,11 @@
     if (!G.last) G.last = ts; var dt = Math.min(ts - G.last, 250); G.last = ts;
     if (G.started) {
       G.acc += dt * G.speed;
-      while (G.acc >= DT && G.w.over < 0) { G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); observe(); G.acc -= DT; }
+      while (G.acc >= DT && G.w.over < 0) { if (!G.tut || G.tut.i >= TUT.length - 1) G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); observe(); G.acc -= DT; }
       if (G.acc > DT) G.acc = 0;
     }
     var sp = 0.35 * dt / 16 * 1 / Math.max(1, G.cam.z); if (G.keys['arrowleft'] || G.keys['q']) G.cam.x -= sp; if (G.keys['arrowright'] || G.keys['d']) G.cam.x += sp; if (G.keys['arrowup'] || G.keys['w']) G.cam.y -= sp; if (G.keys['arrowdown'] || G.keys['x']) G.cam.y += sp;
+    if (G.shake > 0.1) { G.shx = (Math.random() - .5) * 2 * G.shake; G.shy = (Math.random() - .5) * 2 * G.shake; G.shake *= 0.86; } else { G.shake = 0; G.shx = G.shy = 0; }
     draw(ts);
     if (G.w.over >= 0 && !G.endShown) { G.endShown = true; var won = G.w.winner === 0; won ? SFX.win() : SFX.lose(); SFX.boom(); $('end-t').textContent = won ? '勝利' : '敗北'; $('end-s').textContent = '對戰 ' + (G.w.over / 1800).toFixed(1) + ' 分鐘 · 難度 ' + G.diff; $('end').style.display = 'flex'; }
   }
@@ -239,9 +244,10 @@
     for (i = 0; i < G.fx.length && m < 300; i++) {
       var f = G.fx[i], o2 = m * 8;
       if (f.k === 'shot') { var life = 1 - f.t / 8; bm[o2] = f.x / T; bm[o2 + 1] = f.y / T; bm[o2 + 2] = f.x2 / T; bm[o2 + 3] = f.y2 / T; var cc = f.u ? [1, .35, .25] : [.3, .85, 1]; if (f.kd === 2) cc = f.u ? [1, .6, .3] : [.6, 1, .9]; bm[o2 + 4] = cc[0] * life; bm[o2 + 5] = cc[1] * life; bm[o2 + 6] = cc[2] * life; bm[o2 + 7] = 0.6 + life * 0.6; m++; }
+      else if (f.k === 'burst') { var l3 = 1 - f.t / 16, bx = f.x / T, by = f.y / T, cb = f.u ? [1, .4, .3] : [.4, .9, 1]; for (var q = 0; q < 6 && m < 300; q++) { var an = q / 6 * 6.283 + f.x * 0.001, r0 = 0.15 + (1 - l3) * 1.1, r1 = r0 + 0.35 * l3, o3 = m * 8; bm[o3] = bx + Math.cos(an) * r0; bm[o3 + 1] = by + Math.sin(an) * r0; bm[o3 + 2] = bx + Math.cos(an) * r1; bm[o3 + 3] = by + Math.sin(an) * r1; bm[o3 + 4] = cb[0] * l3; bm[o3 + 5] = cb[1] * l3; bm[o3 + 6] = cb[2] * l3; bm[o3 + 7] = 1.2; m++; } }
       else if (f.k === 'hit') { var l2 = 1 - f.t / 8, px = f.x / T, py = f.y / T; bm[o2] = px - 0.2; bm[o2 + 1] = py; bm[o2 + 2] = px + 0.2; bm[o2 + 3] = py; bm[o2 + 4] = l2; bm[o2 + 5] = l2 * .9; bm[o2 + 6] = l2 * .6; bm[o2 + 7] = 1 + (1 - l2) * 2; m++; }
     }
-    return { W: W, H: H, dpr: DPR * (G.glScale || 1), cx: G.cam.x, cy: G.cam.y, sc: v.s, tide: L / 1000, time: ts / 1000, units: buf, n: n, beams: bm, m: m };
+    return { W: W, H: H, dpr: DPR * (G.glScale || 1), cx: G.cam.x - (G.shx || 0) / v.s, cy: G.cam.y - (G.shy || 0) / v.s, sc: v.s, tide: L / 1000, time: ts / 1000, units: buf, n: n, beams: bm, m: m };
   }
   function draw(ts) {
     var w = G.w, v = view(), L = TL.tide.level(w.tick), low = M.isLow(w.tick), k = L / 1000, GLM = !!G.gl;
@@ -298,17 +304,18 @@
       var mx = M.KIND[M.KIND_BY_ID[u.k]].hp; if (u.hp < mx) bar(s[0], s[1] + fly - r * 1.6, r * 2.2, u.hp / mx, c);
     });
     // fx
-    G.fx = G.fx.filter(function (f) { f.t++; return f.t < (f.k === 'ping' ? 24 : 8); });
+    G.fx = G.fx.filter(function (f) { f.t++; return f.t < (f.k === 'ping' ? 24 : f.k === 'burst' ? 16 : 8); });
     G.fx.forEach(function (f) {
       var s = toScr(f.x, f.y);
       if (f.k === 'shot') { if (GLM) return; var s2 = toScr(f.x2, f.y2); ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke(); ctx.globalAlpha = 1; }
+      else if (f.k === 'burst') { if (GLM) return; ctx.strokeStyle = f.u ? COL.foe : COL.me; ctx.globalAlpha = 1 - f.t / 16; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s[0], s[1], 4 + f.t * 1.6, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
       else if (f.k === 'hit') { if (GLM) return; ctx.fillStyle = '#fff'; ctx.globalAlpha = 1 - f.t / 8; ctx.beginPath(); ctx.arc(s[0], s[1], 3 + f.t, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else { ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 24; ctx.beginPath(); ctx.arc(s[0], s[1], 4 + f.t, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
     });
     if (G.drag && !(G.drag.touch && Math.abs(G.drag.x1 - G.drag.x0) < 8 && Math.abs(G.drag.y1 - G.drag.y0) < 8)) { ctx.strokeStyle = '#fff'; ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; var d = G.drag; ctx.fillRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); ctx.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
     if (!GLM) { var vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,20,.45)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
     minimap(low, v);
-    hud(L, low);
+    hud(L, low); tutorial();
     if (amb) { amb.f.frequency.value = 250 + L * 0.5; amb.g.gain.value = G.muted ? 0 : 0.05 + L / 1000 * 0.07; }
     if (G.msgT > 0) G.msgT--;
   }
@@ -327,11 +334,36 @@
     var vw = W / v.s, vh = H / v.s; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(MM.x + (G.cam.x - vw / 2) * k, MM.y + (G.cam.y - vh / 2) * k, vw * k, vh * k);
     ctx.strokeStyle = 'rgba(160,230,255,.5)'; ctx.strokeRect(MM.x - 3, MM.y - 3, s + 6, s + 6);
   }
+
+  // ---------- interactive tutorial: each step completes from real game state ----------
+  var TUT = [
+    { t: '歡迎。你是藍方，目標是摧毀敵方燈塔。先選取你的單位：拖曳框選（手機單指拖曳），或按「全選」。', ok: function (w) { return selIds().length >= 1; } },
+    { t: '右鍵點地面（手機：點地面）讓選取的單位移動。', ok: function (w) { return w.units.some(function (u) { return u.owner === 0 && u.ord === 1; }); } },
+    { t: '看上方的潮汐條：退潮時淺灘露出、地面單位（蟹甲）能過橋；漲潮時淺灘被淹，換浪板能進淺灘。等潮汐翻轉一次（教學中會加速）。', ok: function (w) { return G.tut.flips >= 1; }, fast: 4 },
+    { t: '生產一隻蟹甲：按下面的「蟹甲」按鈕（電腦：1）。', ok: function (w) { return w.spent[0] >= 60 && G.tut.i > 2; } },
+    { t: '把一個單位移到珍珠錨點附近（白色虛線圈），再按「採珠機」（電腦：R）並點那個錨點。採珠機只在退潮時採珍珠。', ok: function (w) { return w.nodes.some(function (n) { return n.owner === 0; }); } },
+    { t: '相剋：風箏 > 蟹甲 > 浪板 > 風箏。生產一隻風箏（電腦：3）。', ok: function (w) { return w.units.some(function (u) { return u.owner === 0 && u.k === 2; }) || w.queues[0].some(function (e) { return e.kind === 'kite'; }); } },
+    { t: '全選，按「攻擊移動」（電腦：A），再點敵方燈塔（右上方）。敵人從現在開始會反擊。', ok: function (w) { return w.units.some(function (u) { return u.owner === 0 && u.ord === 2; }); } },
+    { t: '教學完成。摧毀敵方燈塔就贏了；注意潮汐，用小地圖掌握全局。', ok: function (w) { return false; } }
+  ];
+  function tutorial(dt) {
+    var T0 = G.tut; if (!T0) { $('tut').style.display = 'none'; return; }
+    var w = G.w, st = TUT[T0.i];
+    if (T0.flips === undefined) { T0.flips = 0; T0.lowPrev = M.isLow(w.tick); }
+    var low = M.isLow(w.tick); if (low !== T0.lowPrev) { T0.lowPrev = low; if (T0.i === 2) T0.flips++; }
+    G.speed = st.fast || 1;
+    if (st.ok(w) && T0.i < TUT.length - 1) { T0.i++; SFX.spawn(); }
+    $('tut').style.display = 'block'; $('tut-t').textContent = '教學 ' + (T0.i + 1) + ' / ' + TUT.length; $('tut-b').textContent = TUT[T0.i].t;
+  }
+  $('tut-skip').addEventListener('click', function () { G.tut = null; G.speed = 1; $('tut').style.display = 'none'; });
   function bar(x, y, wd, f, c) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x - wd / 2, y, wd, 4); ctx.fillStyle = f > 0.5 ? '#6f6' : f > 0.25 ? '#fd4' : '#f55'; ctx.fillRect(x - wd / 2, y, wd * Math.max(0, f), 4); }
   function hud(L, low) {
     var w = G.w, left = TL.tide.ticksUntil(w.tick, !low) / 30;
     $('h-pearl').textContent = '珍珠 ' + w.pearls[0];
     $('h-tide').textContent = (low ? '退潮 · 淺灘開通' : '漲潮 · 陸橋淹沒') + ' · ' + left.toFixed(0) + ' 秒後' + (low ? '漲潮' : '退潮');
+    var sw = '';
+    if (w.stormStart > 0) { if (w.tick < w.stormStart) { var rem = (w.stormStart - w.tick) / 30; if (rem < 120) sw = ' · 風暴潮 ' + rem.toFixed(0) + ' 秒後來襲'; } else sw = ' · 風暴潮：燈塔持續受損'; }
+    $('h-tide').textContent += sw;
     $('h-fill').style.width = (L / 10) + '%'; $('h-fill').style.background = low ? '#e8c46a' : '#4fa8e8';
     var q = w.queues[0]; $('h-queue').textContent = q.length ? '生產中：' + q.map(function (e) { return { crab: '蟹甲', skiff: '浪板', kite: '風箏' }[e.kind]; }).join(' → ') : '';
     var cnt = [0, 0, 0]; myUnits().forEach(function (u) { cnt[u.k]++; });
@@ -339,6 +371,6 @@
     $('h-msg').textContent = G.msgT > 0 ? G.msg : (G.mode === 'build' ? '點選錨點' : G.mode === 'amove' ? '點選目標' : '');
     ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).classList.toggle('off', w.pearls[0] < M.KIND[k].cost); });
   }
-  window.__tl = { G: G, start: start, step: function (n) { while (n-- > 0 && G.w.over < 0) { G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); } observe(); }, toScr: toScr, toMap: toMap };
+  window.__tl = { G: G, start: start, step: function (n) { while (n-- > 0 && G.w.over < 0) { if (!G.tut || G.tut.i >= TUT.length - 1) G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); } observe(); }, toScr: toScr, toMap: toMap };
   requestAnimationFrame(frame);
 })();

@@ -11,7 +11,8 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:
 #bot{left:50%;transform:translateX(-50%);bottom:8px;width:max-content;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
 button{font:inherit;color:#dff;background:#0f3347;border:1px solid #4fd8ff66;border-radius:8px;padding:8px 12px;cursor:pointer}
 button:hover{background:#14506e}button.off{opacity:.45}
-@media (max-width:700px){#top{top:64px;min-width:0;width:calc(100vw - 150px);left:8px;transform:none;font-size:12px;padding:6px 8px}#left{padding:6px 8px}#h-pearl{font-size:16px}button{padding:10px 10px;min-height:42px}#bot{bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}#h-msg{bottom:196px;font-size:14px;width:90vw;text-align:center}.ov h1{font-size:32px}}
+@media (max-width:700px){#tut{top:auto;left:8px;right:8px;max-width:none;bottom:calc(150px + env(safe-area-inset-bottom));font-size:13px}#top{top:64px;min-width:0;width:calc(100vw - 150px);left:8px;transform:none;font-size:12px;padding:6px 8px}#left{padding:6px 8px}#h-pearl{font-size:16px}button{padding:10px 10px;min-height:42px}#bot{bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}#tut{left:8px;top:96px;max-width:340px;line-height:1.5}#tut b{color:#ffe9a0}#tut button{margin-top:6px;padding:4px 8px;font-size:12px}
+#h-msg{bottom:196px;font-size:14px;width:90vw;text-align:center}.ov h1{font-size:32px}}
 #h-msg{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;font-size:16px;text-shadow:0 1px 3px #000;pointer-events:none}
 .ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(3,12,18,.82);text-align:center;gap:10px}
 #start{display:flex}.ov h1{font-size:44px;margin:0;letter-spacing:6px}.ov p{max-width:560px;line-height:1.6;margin:4px}
@@ -21,11 +22,12 @@ button:hover{background:#14506e}button.off{opacity:.45}
 <div id="top" class="pnl"><div id="h-tide"></div><div id="bar"><div id="h-fill"></div></div></div>
 <div id="left" class="pnl"><div id="h-pearl"></div><div id="h-army" class="small"></div><div id="h-queue" class="small"></div></div>
 <div id="bot" class="pnl"><button id="b-crab">1 蟹甲 60</button><button id="b-skiff">2 浪板 70</button><button id="b-kite">3 風箏 80</button><button id="b-rig">R 採珠機 100</button><button id="b-amove">A 攻擊移動</button><button id="b-all">全選</button><button id="b-stop">停止</button><button id="b-home">回基地</button></div>
+<div id="tut" class="pnl" style="display:none"><b id="tut-t"></b><div id="tut-b"></div><button id="tut-skip" class="small">略過教學</button></div>
 <div id="h-msg"></div>
 <div id="start" class="ov"><h1>潮 線</h1>
 <p>摧毀敵方燈塔。退潮時淺灘露出，地面單位（蟹甲）能過橋；漲潮時浪板能駛進淺灘，蟹甲被困。風箏不受潮汐影響。<br>相剋：風箏 &gt; 蟹甲 &gt; 浪板 &gt; 風箏。採珠機只在退潮時採集。</p>
 <p class="small">拖曳框選 · 右鍵移動 · A 攻擊移動 · 1/2/3 生產 · R 架採珠機（要有單位在錨點附近）· F 全選 · 空白鍵回基地 · WASD 移動鏡頭 · 滾輪縮放 · M 靜音</p>
-<div class="row"><button data-diff="easy">簡單</button><button data-diff="normal">普通</button><button data-diff="hard">困難</button></div><div class="small">原型版本：畫面與音效仍在打磨中</div></div>
+<div class="row"><button data-diff="tutorial">教學</button><button data-diff="easy">簡單</button><button data-diff="normal">普通</button><button data-diff="hard">困難</button></div><div class="small">原型版本：畫面與音效仍在打磨中</div></div>
 <div id="end" class="ov"><h1 id="end-t"></h1><div id="end-s"></div><button id="again">再來一局</button></div>
 <div id="ver">/*VERSION*/</div>
 <script>/*SIM*/</script>

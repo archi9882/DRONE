@@ -53,6 +53,8 @@
   const MULT = [[100, 150, 0], [100, 100, 200], [150, 70, 100]];
   const BUILD_MULT = [100, 100, 60];
   const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 2200, NODE_PEARLS = 2400;
+  // Storm surge (sudden death): from STORM_START both lighthouses take damage that ramps up. Off with create(seed,{match:true,storm:0}).
+  const STORM_START = 16200, STORM_BASE = 2, STORM_RAMP_TICKS = 300; // 9 min; 2 hp/s, +1 hp/s every 10 s
   const AGGRO = 4500, LEASH = 6500, CLAIM_R = 3500;
   const LIGHT_ATK = { dmg: 14, range: 3200, cd: 20 };
 
@@ -133,6 +135,7 @@
 
   function setup(w) {
     w.match = true; w.over = -1; w.winner = -1;
+    w.stormStart = w.stormStart === undefined ? STORM_START : w.stormStart;
     w.pearls = [200, 200]; w.earned = [200, 200]; w.spent = [0, 0];
     w.buildings = []; w.queues = [[], []];
     w.nodes = ANCHORS.map((a, i) => ({ left: NODE_PEARLS, owner: -1, bid: 0, gathered: 0 }));
@@ -193,7 +196,7 @@
     const low = isLow(w.tick);
     if (low !== w.lowFlag) { w.lowFlag = low; caches.delete(w); }
     if (w.over < 0) {
-      economy(w, low); production(w); fight(w, low); separate(w, low);
+      economy(w, low); production(w); fight(w, low); separate(w, low); storm(w);
       cleanup(w);
     }
     w.tick++;
@@ -208,6 +211,11 @@
       const n = w.nodes[b.anchor], take = Math.min(6, n.left);
       n.left -= take; n.gathered += take; w.pearls[b.owner] += take; w.earned[b.owner] += take;
     }
+  }
+  function storm(w) {
+    if (!(w.stormStart > 0) || w.tick < w.stormStart || w.tick % 30 !== 0) return;
+    const dmg = STORM_BASE + Math.floor((w.tick - w.stormStart) / STORM_RAMP_TICKS);
+    for (const b of w.buildings) if (b.type === 'light') b.hp -= dmg;
   }
   function production(w) {
     for (let p = 0; p < 2; p++) {
@@ -318,13 +326,16 @@
     w.dead += before - w.units.length;
     for (const b of w.buildings) if (b.hp <= 0 && b.type === 'rig') { const n = w.nodes[b.anchor]; n.owner = -1; n.bid = 0; }
     w.buildings = w.buildings.filter((b) => b.hp > 0 || (b.type === 'light' && false));
-    for (let p = 0; p < 2; p++) {
-      if (!w.buildings.some((b) => b.type === 'light' && b.owner === p)) { w.over = w.tick; w.winner = 1 - p; }
+    const dead = [0, 1].filter((p) => !w.buildings.some((b) => b.type === 'light' && b.owner === p));
+    if (dead.length === 1) { w.over = w.tick; w.winner = 1 - dead[0]; }
+    else if (dead.length === 2) { // both fell on the same tick: the bigger surviving army wins, then seed parity (never a fixed side)
+      const val = [0, 0]; for (const u of w.units) val[u.owner] += KIND[KIND_BY_ID[u.k]].cost;
+      w.over = w.tick; w.winner = val[0] !== val[1] ? (val[0] > val[1] ? 0 : 1) : (w.seed & 1);
     }
   }
 
   function hashExtra(w, mix) {
-    mix(w.over); mix(w.winner); mix(w.pearls[0]); mix(w.pearls[1]); mix(w.earned[0]); mix(w.earned[1]); mix(w.spent[0]); mix(w.spent[1]);
+    mix(w.stormStart); mix(w.over); mix(w.winner); mix(w.pearls[0]); mix(w.pearls[1]); mix(w.earned[0]); mix(w.earned[1]); mix(w.spent[0]); mix(w.spent[1]);
     for (const u of w.units) { mix(u.k); mix(u.cd); mix(u.ord); mix(u.tgt); }
     for (const b of w.buildings) { mix(b.id); mix(b.owner); mix(b.hp); mix(b.cd); mix(b.ready); }
     for (const n of w.nodes) { mix(n.left); mix(n.owner); mix(n.bid); mix(n.gathered); }
@@ -344,5 +355,5 @@
     return bad;
   }
 
-  TL.match = { N, T, terrain, LIGHT, ANCHORS, KIND, KIND_BY_ID, MULT, RIG_COST, passable, isLow, setup, step, applyCmd, hashExtra, invariants, nearestPassable, flowFor, LAND, SHOAL, DEEP };
+  TL.match = { STORM_START, N, T, terrain, LIGHT, ANCHORS, KIND, KIND_BY_ID, MULT, RIG_COST, passable, isLow, setup, step, applyCmd, hashExtra, invariants, nearestPassable, flowFor, LAND, SHOAL, DEEP };
 })(globalThis);
