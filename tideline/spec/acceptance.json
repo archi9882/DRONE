@@ -85,5 +85,15 @@
     "difficulty": {
       "rule": "hard bot beats easy bot in at least 80% of 20 matches"
     }
+  },
+  "M4": {
+    "seeds": 200,
+    "rules": {
+      "length": "median match length 8..14 min over 200 hard-vs-hard matches; max <= 25 min",
+      "strategies": "fixed strategies crab/skiff/kite, round robin both sides, 200 matches per pairing: each strategy's mean win rate vs the other two is within 0.35..0.65",
+      "side_bias": "hard-vs-hard player-0 win rate within 0.40..0.60 over 200 matches",
+      "difficulty": "hard beats normal in >= 65% of 200 matches (sides alternated)",
+      "max_tuning_rounds": 3
+    }
   }
 }
