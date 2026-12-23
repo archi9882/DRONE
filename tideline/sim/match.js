@@ -30,7 +30,7 @@
     strip(14, 50, 14, 18, 1); strip(49, 13, 49, 45, 1);
     strip(14, 18, 32, 32, 1); strip(32, 32, 49, 45, 1);
   })();
-  const LIGHT = [{ tx: 14, ty: 50 }, { tx: 49, ty: 13 }];
+  const LIGHT = [{ tx: 20, ty: 44 }, { tx: 43, ty: 19 }]; // coastal: skiffs can siege them at high tide, crabs walk to them at low tide
   const ANCHORS = [ // index i and 5-i are mirror images
     { tx: 22, ty: 41 }, { tx: 13, ty: 36 }, { tx: 30, ty: 25 },
     { tx: 33, ty: 38 }, { tx: 50, ty: 27 }, { tx: 41, ty: 22 },
@@ -52,9 +52,9 @@
   // damage percent [attacker kind][defender kind]; 0 = cannot hit
   const MULT = [[100, 150, 0], [100, 100, 200], [150, 70, 100]];
   const BUILD_MULT = [100, 100, 60];
-  const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 1500, NODE_PEARLS = 2400;
+  const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 2200, NODE_PEARLS = 2400;
   const AGGRO = 4500, LEASH = 6500, CLAIM_R = 3500;
-  const LIGHT_ATK = { dmg: 10, range: 3000, cd: 20 };
+  const LIGHT_ATK = { dmg: 14, range: 3200, cd: 20 };
 
   function passable(cls, tile, low) {
     if (cls === 2) return true;
@@ -193,7 +193,7 @@
     const low = isLow(w.tick);
     if (low !== w.lowFlag) { w.lowFlag = low; caches.delete(w); }
     if (w.over < 0) {
-      economy(w, low); production(w); fight(w, low);
+      economy(w, low); production(w); fight(w, low); separate(w, low);
       cleanup(w);
     }
     w.tick++;
@@ -258,6 +258,36 @@
       let best = null, bd = LIGHT_ATK.range * LIGHT_ATK.range + 1;
       for (const u of foes[1 - b.owner]) { if (u.type !== undefined) continue; const d = distSq(b.x, b.y, u.x, u.y); if (d < bd || (d === bd && best && u.id < best.id)) { bd = d; best = u; } }
       if (best) { best.hp -= LIGHT_ATK.dmg; b.cd = LIGHT_ATK.cd; }
+    }
+  }
+  // Deterministic soft separation: same-layer units closer than SEP are pushed apart (integer math, index order).
+  const SEP = 800;
+  function separate(w, low) {
+    const us = w.units, n = us.length, px = new Int32Array(n), py = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = us[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = us[j];
+        if ((a.k === 2) !== (b.k === 2)) continue;
+        const dx = b.x - a.x; if (dx > SEP || dx < -SEP) continue;
+        const dy = b.y - a.y; if (dy > SEP || dy < -SEP) continue;
+        const d2 = dx * dx + dy * dy; if (d2 >= SEP * SEP) continue;
+        let sx, sy, ax, ay;
+        if (d2 === 0) { // coincident: pick a pair-specific direction so stacks fan out instead of cancelling
+          const dd = DIRS[(a.id * 31 + b.id * 17) % 8]; sx = dd[0] || 1; sy = dd[1] || 1; ax = dd[0] ? 30 : 0; ay = dd[1] ? 30 : 0;
+          if (!dd[0]) sx = 1; if (!dd[1]) sy = 1;
+        } else {
+          const dist = Math.floor(Math.sqrt(d2)), push = Math.max(1, Math.trunc((SEP - dist) / 8)), adx = Math.abs(dx), ady = Math.abs(dy), tot = adx + ady || 1;
+          sx = Math.sign(dx); sy = Math.sign(dy); ax = Math.trunc((adx * push) / tot); ay = push - ax;
+        }
+        px[i] -= sx * ax; py[i] -= sy * ay; px[j] += sx * ax; py[j] += sy * ay;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!px[i] && !py[i]) continue;
+      const u = us[i], k = KIND[KIND_BY_ID[u.k]];
+      const nx = Math.max(0, Math.min(N * T - 1, u.x + Math.max(-60, Math.min(60, px[i])))), ny = Math.max(0, Math.min(N * T - 1, u.y + Math.max(-60, Math.min(60, py[i]))));
+      if (passable(k.cls, ((ny / T) | 0) * N + ((nx / T) | 0), low)) { u.x = nx; u.y = ny; }
     }
   }
   function acquire(u, k, list) {

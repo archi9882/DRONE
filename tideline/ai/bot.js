@@ -7,7 +7,10 @@
   const PRESET = {
     easy:   { strat: 'crab',     every: 90, wave: 12, tideAware: false, rigs: 1 },
     normal: { strat: 'adaptive', every: 60, wave: 9,  tideAware: false, rigs: 2 },
-    hard:   { strat: 'adaptive', every: 30, wave: 7,  tideAware: true,  rigs: 3 },
+    hard:   { strat: 'adaptive', every: 30, wave: 10, tideAware: true,  rigs: 3, power: 1.1, queue: 3, patience: 5400 },
+    crab:   { strat: 'crab',  every: 60, wave: 9, tideAware: true, rigs: 2 },
+    skiff:  { strat: 'skiff', every: 60, wave: 9, tideAware: false, rigs: 2 },
+    kite:   { strat: 'kite',  every: 60, wave: 9, tideAware: false, rigs: 2 },
     lazy:   { strat: 'adaptive', every: 180, wave: 8, tideAware: true,  rigs: 2 },
   };
   function make(p, cfg, seed) {
@@ -61,16 +64,19 @@
       const big = cnt.indexOf(Math.max(...cnt));
       kind = Math.max(...cnt) === 0 ? 'crab' : ['kite', 'crab', 'skiff'][big]; // counters: kite>crab, crab>skiff, skiff>kite
     }
-    if (w.queues[p].length < 2 && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
+    if (w.queues[p].length < (c.queue || 2) && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
 
     // 4. attack waves
     const army = mine.filter((u) => u.ord !== 1);
     const needLow = c.tideAware && army.some((u) => u.k === 0);
-    if (!threat.length && el && army.length >= c.wave && (!needLow || low)) {
-      if (!bot.attacking) { send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
+    // hard bots only attack when their army outweighs what they can see of the enemy's (cost-weighted)
+    const pw = (list) => list.reduce((a, u) => a + m.KIND[m.KIND_BY_ID[u.k]].cost * (u.hp / m.KIND[m.KIND_BY_ID[u.k]].hp), 0);
+    const strongEnough = !c.power || pw(army) >= pw(theirs) * c.power || w.tick - (bot.lastAtk || 0) > c.patience;
+    if (!threat.length && el && army.length >= c.wave && (!needLow || low) && strongEnough) {
+      if (!bot.attacking) { bot.lastAtk = w.tick; send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
     }
-    if (bot.attacking && army.length < Math.max(2, c.wave >> 1)) {
-      bot.attacking = false;
+    if (bot.attacking && (army.length < Math.max(2, c.wave >> 1) || (c.power && pw(army) < pw(theirs) * 0.6))) {
+      bot.attacking = false; bot.lastAtk = w.tick;
       if (mine.length) send({ type: 'amove', ids: mine.map((u) => u.id), x: hx, y: hy });
     }
     if (bot.attacking && el && (w.tick % (c.every * 4) === 0)) send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y });

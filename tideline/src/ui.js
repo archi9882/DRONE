@@ -3,7 +3,8 @@
   var M = TL.match, N = M.N, T = M.T, HZ = 30, DT = 1000 / HZ;
   var cv = document.getElementById('c'), ctx = cv.getContext('2d');
   var $ = function (id) { return document.getElementById(id); };
-  var G = { w: null, bots: null, diff: 'normal', sel: {}, mode: '', msg: '', msgT: 0, fx: [], acc: 0, last: 0, cam: { x: 32, y: 32, z: 1 }, keys: {}, drag: null, speed: 1, muted: false, started: false, seed: 1 };
+  var W = innerWidth, H = innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var G = { gl: null, ptrs: {}, pinch: null, w: null, bots: null, diff: 'normal', sel: {}, mode: '', msg: '', msgT: 0, fx: [], acc: 0, last: 0, cam: { x: 32, y: 32, z: 1 }, keys: {}, drag: null, speed: 1, muted: false, started: false, seed: 1 };
   var COL = { me: '#4fd8ff', foe: '#ff5a5a' };
 
   // ---------- audio (procedural) ----------
@@ -55,7 +56,7 @@
   })();
 
   // ---------- helpers ----------
-  function view() { var s = Math.min(cv.width, cv.height - 0) / N * G.cam.z; return { s: s, ox: cv.width / 2 - G.cam.x * s, oy: cv.height / 2 - G.cam.y * s }; }
+  function view() { var s = Math.min(W, H) / N * G.cam.z; return { s: s, ox: W / 2 - G.cam.x * s, oy: H / 2 - G.cam.y * s }; }
   function toScr(mx, my) { var v = view(); return [v.ox + mx / T * v.s, v.oy + my / T * v.s]; }
   function toMap(sx, sy) { var v = view(); return [(sx - v.ox) / v.s * T, (sy - v.oy) / v.s * T]; }
   function say(t) { G.msg = t; G.msgT = 90; }
@@ -64,28 +65,62 @@
   function cmd(c) { c.src = 'player'; c.p = 0; TL.sim.enqueue(G.w, c); }
 
   // ---------- input ----------
-  function pos(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+  function pos(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  var MM = { x: 0, y: 0, s: 128 };
+  function inMini(p) { return p[0] >= MM.x && p[0] <= MM.x + MM.s && p[1] >= MM.y && p[1] <= MM.y + MM.s; }
+  function miniTo(p) { G.cam.x = (p[0] - MM.x) / MM.s * N; G.cam.y = (p[1] - MM.y) / MM.s * N; }
+  function ptrCount() { return Object.keys(G.ptrs).length; }
   cv.addEventListener('pointerdown', function (e) {
     audio(); if (!G.started || G.w.over >= 0) return;
-    var p = pos(e), m = toMap(p[0], p[1]);
+    var p = pos(e), m = toMap(p[0], p[1]); G.ptrs[e.pointerId] = { x: p[0], y: p[1], t: e.timeStamp };
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    if (inMini(p)) { G.mini = e.pointerId; miniTo(p); return; }
+    if (e.pointerType === 'touch') {
+      if (ptrCount() >= 2) { G.drag = null; var ks = Object.keys(G.ptrs), A = G.ptrs[ks[0]], B = G.ptrs[ks[1]]; G.pinch = { d: Math.hypot(A.x - B.x, A.y - B.y), z: G.cam.z, mx: (A.x + B.x) / 2, my: (A.y + B.y) / 2, cx: G.cam.x, cy: G.cam.y }; return; }
+      G.tapStart = { x: p[0], y: p[1], t: e.timeStamp };
+      if (G.mode === 'build') { G.mode = ''; claimAt(m); return; }
+      if (G.mode === 'amove') { order(m, true); G.mode = ''; return; }
+      G.drag = { x0: p[0], y0: p[1], x1: p[0], y1: p[1], touch: true }; return;
+    }
     if (e.button === 2) { order(m, G.mode === 'amove'); G.mode = ''; return; }
     if (G.mode === 'build') { G.mode = ''; claimAt(m); return; }
     if (G.mode === 'amove') { order(m, true); G.mode = ''; return; }
     G.drag = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
   });
-  cv.addEventListener('pointermove', function (e) { if (G.drag) { var p = pos(e); G.drag.x1 = p[0]; G.drag.y1 = p[1]; } G.mouse = pos(e); });
-  addEventListener('pointerup', function (e) {
-    if (!G.drag) return; var d = G.drag; G.drag = null;
-    var x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
-    var click = (x1 - x0) < 6 && (y1 - y0) < 6; if (!e.shiftKey) G.sel = {}; var n = 0;
-    myUnits().forEach(function (u) {
-      var s = toScr(u.x, u.y);
-      var hit = click ? (Math.abs(s[0] - d.x0) < 14 && Math.abs(s[1] - d.y0) < 14) : (s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1);
-      if (hit) { G.sel[u.id] = 1; n++; }
-    });
-    if (n) SFX.click();
+  cv.addEventListener('pointermove', function (e) {
+    var p = pos(e); G.mouse = p;
+    if (G.ptrs[e.pointerId]) { G.ptrs[e.pointerId].x = p[0]; G.ptrs[e.pointerId].y = p[1]; }
+    if (G.mini === e.pointerId) { miniTo(p); return; }
+    if (G.pinch && ptrCount() >= 2) {
+      var ks = Object.keys(G.ptrs), A = G.ptrs[ks[0]], B = G.ptrs[ks[1]], d = Math.hypot(A.x - B.x, A.y - B.y), pc = G.pinch;
+      G.cam.z = Math.max(1, Math.min(3, pc.z * d / Math.max(1, pc.d)));
+      var sc = Math.min(W, H) / N * G.cam.z; G.cam.x = pc.cx - ((A.x + B.x) / 2 - pc.mx) / sc; G.cam.y = pc.cy - ((A.y + B.y) / 2 - pc.my) / sc; return;
+    }
+    if (G.drag) { G.drag.x1 = p[0]; G.drag.y1 = p[1]; }
   });
+  function endPtr(e) {
+    var had = G.ptrs[e.pointerId]; delete G.ptrs[e.pointerId];
+    if (G.mini === e.pointerId) { G.mini = null; return; }
+    if (G.pinch) { if (ptrCount() < 2) G.pinch = null; G.drag = null; return; }
+    if (!G.drag || !had) return; var d = G.drag; G.drag = null;
+    var x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+    var click = (x1 - x0) < 8 && (y1 - y0) < 8, n = 0, touchTap = d.touch && click;
+    var picked = {};
+    myUnits().forEach(function (u) {
+      var s = toScr(u.x, u.y), r = d.touch ? 22 : 14;
+      var hit = click ? (Math.abs(s[0] - d.x0) < r && Math.abs(s[1] - d.y0) < r) : (s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1);
+      if (hit) { picked[u.id] = 1; n++; }
+    });
+    if (touchTap && !n) { // tap on empty ground with a selection = move order (attack-move via the A button)
+      if (selIds().length) order(toMap(d.x0, d.y0), false); return;
+    }
+    if (!e.shiftKey && !(d.touch && click && n && G.sel[Object.keys(picked)[0]] === 1 && false)) G.sel = {};
+    for (var id in picked) G.sel[id] = 1;
+    if (n) SFX.click();
+  }
+  addEventListener('pointerup', endPtr);
+  addEventListener('pointercancel', function (e) { delete G.ptrs[e.pointerId]; G.drag = null; G.pinch = null; G.mini = null; });
   cv.addEventListener('wheel', function (e) { e.preventDefault(); G.cam.z = Math.max(1, Math.min(3, G.cam.z * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
   addEventListener('keydown', function (e) {
     audio(); G.keys[e.key.toLowerCase()] = 1; var k = e.key.toLowerCase();
@@ -126,6 +161,9 @@
   ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).addEventListener('click', function () { audio(); trainKind(k); }); });
   $('b-rig').addEventListener('click', function () { audio(); G.mode = 'build'; say('點選珍珠錨點（需要有我方單位在附近）'); });
   $('b-amove').addEventListener('click', function () { audio(); G.mode = 'amove'; say('點選攻擊移動的目標'); });
+  $('b-all').addEventListener('click', function () { audio(); G.sel = {}; myUnits().forEach(function (u) { G.sel[u.id] = 1; }); SFX.click(); });
+  $('b-stop').addEventListener('click', function () { audio(); var ids = selIds(); if (ids.length) cmd({ type: 'stop', ids: ids }); SFX.click(); });
+  $('b-home').addEventListener('click', function () { audio(); var l = M.LIGHT[0]; G.cam.x = l.tx; G.cam.y = l.ty; SFX.click(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-diff]'), function (b) {
     b.addEventListener('click', function () { audio(); start(b.getAttribute('data-diff')); });
   });
@@ -136,6 +174,8 @@
     G.w = TL.sim.create(G.seed, { match: true }); G.bots = [TL.bot.make(1, diff, G.seed)];
     G.sel = {}; G.fx = []; G.acc = 0; G.last = 0; G.started = true; G.endShown = false; G.prevLow = M.isLow(0);
     G.cam = { x: M.LIGHT[0].tx, y: M.LIGHT[0].ty, z: 1.4 };
+    if (!G.glTried) { G.glTried = true; if (!/[?&]r=2d/.test(location.search) && window.TLGL) { try { G.gl = TLGL.init($('g'), M); } catch (e) { G.gl = null; console.warn('webgl2 init failed, using canvas2d', e); } } }
+    $('g').style.display = G.gl ? 'block' : 'none';
     $('start').style.display = 'none'; SFX.spawn(); say('目標：摧毀敵方燈塔。注意右上的潮汐倒數');
     G.prevCd = {}; G.prevHp = {};
   }
@@ -148,7 +188,7 @@
       var pc = G.prevCd[u.id];
       if (pc !== undefined && u.cd > pc) {
         var tg = u.tgt ? (byId[u.tgt] || w.buildings.filter(function (b) { return b.id === u.tgt; })[0]) : null;
-        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me }); if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](); }
+        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me, u: u.owner, kd: u.k }); if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](); }
       }
       G.prevCd[u.id] = u.cd;
       var ph = G.prevHp[u.id]; if (ph !== undefined && u.hp < ph) G.fx.push({ t: 0, k: 'hit', x: u.x, y: u.y });
@@ -159,35 +199,64 @@
   }
 
   // ---------- render ----------
+  // Adaptive quality: if frames are slow, lower the WebGL render scale; if still slow, fall back to Canvas 2D.
+  function adapt(ts) {
+    if (!G.gl || !G.started) return;
+    var a = G.ad || (G.ad = { last: ts, n: 0, sum: 0 }), d = ts - a.last; a.last = ts; if (d > 400) return;
+    a.sum += d; a.n++;
+    if (a.n >= 45) {
+      var avg = a.sum / a.n; a.n = 0; a.sum = 0; G.fps = Math.round(1000 / avg);
+      if (avg > 40) { if ((G.glScale || 1) > 0.5) G.glScale = Math.max(0.5, (G.glScale || 1) - 0.25); else if (avg > 70) { G.gl = null; $('g').style.display = 'none'; console.warn('too slow: falling back to canvas2d'); } }
+    }
+  }
   function frame(ts) {
     requestAnimationFrame(frame);
-    if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
-    if (!G.w) { ctx.fillStyle = '#06141c'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
+    if (W !== innerWidth || H !== innerHeight || cv.width !== Math.round(W * DPR)) { W = innerWidth; H = innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!G.w) { ctx.fillStyle = '#06141c'; ctx.fillRect(0, 0, W, H); return; }
+    adapt(ts);
     if (!G.last) G.last = ts; var dt = Math.min(ts - G.last, 250); G.last = ts;
     if (G.started) {
       G.acc += dt * G.speed;
       while (G.acc >= DT && G.w.over < 0) { G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); observe(); G.acc -= DT; }
       if (G.acc > DT) G.acc = 0;
     }
-    var sp = 0.35 * dt / 16 * 1; if (G.keys['arrowleft'] || G.keys['q']) G.cam.x -= sp; if (G.keys['arrowright'] || G.keys['d']) G.cam.x += sp; if (G.keys['arrowup'] || G.keys['w']) G.cam.y -= sp; if (G.keys['arrowdown'] || G.keys['x']) G.cam.y += sp;
+    var sp = 0.35 * dt / 16 * 1 / Math.max(1, G.cam.z); if (G.keys['arrowleft'] || G.keys['q']) G.cam.x -= sp; if (G.keys['arrowright'] || G.keys['d']) G.cam.x += sp; if (G.keys['arrowup'] || G.keys['w']) G.cam.y -= sp; if (G.keys['arrowdown'] || G.keys['x']) G.cam.y += sp;
     draw(ts);
     if (G.w.over >= 0 && !G.endShown) { G.endShown = true; var won = G.w.winner === 0; won ? SFX.win() : SFX.lose(); SFX.boom(); $('end-t').textContent = won ? '勝利' : '敗北'; $('end-s').textContent = '對戰 ' + (G.w.over / 1800).toFixed(1) + ' 分鐘 · 難度 ' + G.diff; $('end').style.display = 'flex'; }
   }
+  var ANG = {}, PREV = {};
+  function glState(ts, L) {
+    var w = G.w, v = view(), n = 0, us = w.units, buf = G.ubuf || (G.ubuf = new Float32Array(400 * 7)), i;
+    for (i = 0; i < us.length && n < 400; i++) {
+      var u = us[i], pv = PREV[u.id];
+      if (pv && (pv[0] !== u.x || pv[1] !== u.y)) { var dx = u.x - pv[0], dy = u.y - pv[1]; if (dx * dx + dy * dy > 4) ANG[u.id] = Math.atan2(dy, dx); }
+      PREV[u.id] = [u.x, u.y];
+      var cl = M.KIND[M.KIND_BY_ID[u.k]].cls, ok = M.passable(cl, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), M.isLow(w.tick));
+      var o = n * 7; buf[o] = u.x / T; buf[o + 1] = u.y / T; buf[o + 2] = u.k; buf[o + 3] = u.owner; buf[o + 4] = u.hp / M.KIND[M.KIND_BY_ID[u.k]].hp; buf[o + 5] = ANG[u.id] || (u.owner ? 3.14 : 0); buf[o + 6] = ok ? 0 : 1; n++;
+    }
+    var bm = G.bbuf || (G.bbuf = new Float32Array(300 * 8)), m = 0;
+    for (i = 0; i < G.fx.length && m < 300; i++) {
+      var f = G.fx[i], o2 = m * 8;
+      if (f.k === 'shot') { var life = 1 - f.t / 8; bm[o2] = f.x / T; bm[o2 + 1] = f.y / T; bm[o2 + 2] = f.x2 / T; bm[o2 + 3] = f.y2 / T; var cc = f.u ? [1, .35, .25] : [.3, .85, 1]; if (f.kd === 2) cc = f.u ? [1, .6, .3] : [.6, 1, .9]; bm[o2 + 4] = cc[0] * life; bm[o2 + 5] = cc[1] * life; bm[o2 + 6] = cc[2] * life; bm[o2 + 7] = 0.6 + life * 0.6; m++; }
+      else if (f.k === 'hit') { var l2 = 1 - f.t / 8, px = f.x / T, py = f.y / T; bm[o2] = px - 0.2; bm[o2 + 1] = py; bm[o2 + 2] = px + 0.2; bm[o2 + 3] = py; bm[o2 + 4] = l2; bm[o2 + 5] = l2 * .9; bm[o2 + 6] = l2 * .6; bm[o2 + 7] = 1 + (1 - l2) * 2; m++; }
+    }
+    return { W: W, H: H, dpr: DPR * (G.glScale || 1), cx: G.cam.x, cy: G.cam.y, sc: v.s, tide: L / 1000, time: ts / 1000, units: buf, n: n, beams: bm, m: m };
+  }
   function draw(ts) {
-    var w = G.w, v = view(), L = TL.tide.level(w.tick), low = M.isLow(w.tick);
+    var w = G.w, v = view(), L = TL.tide.level(w.tick), low = M.isLow(w.tick), k = L / 1000, GLM = !!G.gl;
+    if (GLM) { ctx.clearRect(0, 0, W, H); var t0 = performance.now(); G.gl.draw(glState(ts, L)); G.glMs = performance.now() - t0; }
+    else {
     // deep water
-    var g = ctx.createLinearGradient(0, 0, 0, cv.height); var k = L / 1000;
+    var g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgb(' + (10 + k * 6 | 0) + ',' + (60 + k * 30 | 0) + ',' + (96 + k * 30 | 0) + ')'); g.addColorStop(1, 'rgb(' + (6 + k * 4 | 0) + ',' + (40 + k * 24 | 0) + ',' + (72 + k * 24 | 0) + ')');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.globalAlpha = 0.07; ctx.strokeStyle = '#bff'; ctx.lineWidth = 1;
-    for (var i = 0; i < 40; i++) { var yy = (i * 53 + ts * 0.02 * (1 + (i % 3))) % (cv.height + 40) - 20; ctx.beginPath(); for (var x = 0; x <= cv.width; x += 24) ctx.lineTo(x, yy + Math.sin(x * 0.02 + ts * 0.002 + i) * 4); ctx.stroke(); } ctx.restore();
-    // islands + shoals
+    for (var i = 0; i < 40; i++) { var yy = (i * 53 + ts * 0.02 * (1 + (i % 3))) % (H + 40) - 20; ctx.beginPath(); for (var x = 0; x <= W; x += 24) ctx.lineTo(x, yy + Math.sin(x * 0.02 + ts * 0.002 + i) * 4); ctx.stroke(); } ctx.restore();
     ctx.imageSmoothingEnabled = false; ctx.drawImage(terr, v.ox, v.oy, N * v.s, N * v.s);
-    // tide overlay on shoal tiles
     var a = 0.15 + k * 0.78; ctx.fillStyle = 'rgba(' + (24 + k * 10 | 0) + ',' + (92 + k * 30 | 0) + ',' + (130 + k * 20 | 0) + ',' + a.toFixed(3) + ')';
     for (var ty = 0; ty < N; ty++) for (var tx = 0; tx < N; tx++) if (M.terrain[ty * N + tx] === M.SHOAL) ctx.fillRect(v.ox + tx * v.s - 0.5, v.oy + ty * v.s - 0.5, v.s + 1, v.s + 1);
-    // foam line at land edge
-    ctx.strokeStyle = 'rgba(255,255,255,' + (0.15 + 0.15 * Math.sin(ts * 0.003)) + ')'; ctx.lineWidth = 1;
+    }
     // anchors / nodes
     M.ANCHORS.forEach(function (an, i) {
       var s = toScr(an.tx * T + 500, an.ty * T + 500), n = w.nodes[i], r = v.s * 0.5;
@@ -203,7 +272,7 @@
         ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.moveTo(s[0] - r * 0.5, s[1] + r * 0.6); ctx.lineTo(s[0] - r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.5, s[1] + r * 0.6); ctx.fill();
         ctx.fillStyle = c; ctx.fillRect(s[0] - r * 0.4, s[1] - r * 0.2, r * 0.8, r * 0.28); ctx.fillStyle = '#fff6a0'; ctx.fillRect(s[0] - r * 0.22, s[1] - r * 1.22, r * 0.44, r * 0.26);
         var ang = ts * 0.002 * (b.owner ? -1 : 1); ctx.fillStyle = 'rgba(255,246,160,.18)'; ctx.beginPath(); ctx.moveTo(s[0], s[1] - r * 1.1); ctx.arc(s[0], s[1] - r * 1.1, r * 3, ang, ang + 0.5); ctx.fill();
-        bar(s[0], s[1] - r * 1.5, r * 1.4, b.hp / 1500, c);
+        bar(s[0], s[1] - r * 1.5, r * 1.4, b.hp / 2200, c);
       } else {
         var rr = v.s * 0.38; ctx.fillStyle = '#2b3a48'; ctx.fillRect(s[0] - rr, s[1] - rr, rr * 2, rr * 2); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(s[0] - rr, s[1] - rr, rr * 2, rr * 2);
         if (w.tick < b.ready) { ctx.fillStyle = '#fff8'; ctx.fillRect(s[0] - rr, s[1] + rr + 2, rr * 2 * (1 - (b.ready - w.tick) / 90), 3); }
@@ -211,18 +280,20 @@
         if (b.hp < 300) bar(s[0], s[1] - rr - 6, rr * 2, b.hp / 300, c);
       }
     });
-    // units
+    // units (2D fallback draws bodies; GL mode draws them in the shader and the overlay only adds bars/selection)
     var order = w.units.slice().sort(function (p, q) { return (p.k === 2) - (q.k === 2) || p.y - q.y; });
     order.forEach(function (u) {
       var s = toScr(u.x, u.y), c = u.owner ? COL.foe : COL.me, r = v.s * 0.3, fly = u.k === 2 ? -v.s * 0.35 : 0;
       var tileOk = M.passable(M.KIND[M.KIND_BY_ID[u.k]].cls, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), low);
-      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s[0], s[1] + r * 0.6, r * 0.9, r * 0.4, 0, 0, 7); ctx.fill();
-      ctx.save(); ctx.translate(s[0], s[1] + fly); if (!tileOk) ctx.globalAlpha = 0.6 + 0.2 * Math.sin(ts * 0.01);
-      ctx.fillStyle = c; ctx.strokeStyle = '#0a1a24'; ctx.lineWidth = 1.5; ctx.beginPath();
-      if (u.k === 0) { for (var j = 0; j < 6; j++) { var a2 = j / 6 * 6.283; ctx.lineTo(Math.cos(a2) * r * 1.1, Math.sin(a2) * r * 1.1); } }
-      else if (u.k === 1) { ctx.moveTo(r * 1.3, 0); ctx.lineTo(-r, r * 0.8); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r, -r * 0.8); }
-      else { ctx.moveTo(0, -r * 1.2); ctx.lineTo(r * 0.9, 0); ctx.lineTo(0, r * 1.2); ctx.lineTo(-r * 0.9, 0); }
-      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      if (!GLM) {
+        ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s[0], s[1] + r * 0.6, r * 0.9, r * 0.4, 0, 0, 7); ctx.fill();
+        ctx.save(); ctx.translate(s[0], s[1] + fly); if (!tileOk) ctx.globalAlpha = 0.6 + 0.2 * Math.sin(ts * 0.01);
+        ctx.fillStyle = c; ctx.strokeStyle = '#0a1a24'; ctx.lineWidth = 1.5; ctx.beginPath();
+        if (u.k === 0) { for (var j = 0; j < 6; j++) { var a2 = j / 6 * 6.283; ctx.lineTo(Math.cos(a2) * r * 1.1, Math.sin(a2) * r * 1.1); } }
+        else if (u.k === 1) { ctx.moveTo(r * 1.3, 0); ctx.lineTo(-r, r * 0.8); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r, -r * 0.8); }
+        else { ctx.moveTo(0, -r * 1.2); ctx.lineTo(r * 0.9, 0); ctx.lineTo(0, r * 1.2); ctx.lineTo(-r * 0.9, 0); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
       if (G.sel[u.id]) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1] + fly, r * 1.6, 0, 7); ctx.stroke(); }
       var mx = M.KIND[M.KIND_BY_ID[u.k]].hp; if (u.hp < mx) bar(s[0], s[1] + fly - r * 1.6, r * 2.2, u.hp / mx, c);
     });
@@ -230,16 +301,31 @@
     G.fx = G.fx.filter(function (f) { f.t++; return f.t < (f.k === 'ping' ? 24 : 8); });
     G.fx.forEach(function (f) {
       var s = toScr(f.x, f.y);
-      if (f.k === 'shot') { var s2 = toScr(f.x2, f.y2); ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke(); ctx.globalAlpha = 1; }
-      else if (f.k === 'hit') { ctx.fillStyle = '#fff'; ctx.globalAlpha = 1 - f.t / 8; ctx.beginPath(); ctx.arc(s[0], s[1], 3 + f.t, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      if (f.k === 'shot') { if (GLM) return; var s2 = toScr(f.x2, f.y2); ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke(); ctx.globalAlpha = 1; }
+      else if (f.k === 'hit') { if (GLM) return; ctx.fillStyle = '#fff'; ctx.globalAlpha = 1 - f.t / 8; ctx.beginPath(); ctx.arc(s[0], s[1], 3 + f.t, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else { ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 24; ctx.beginPath(); ctx.arc(s[0], s[1], 4 + f.t, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
     });
-    if (G.drag) { ctx.strokeStyle = '#fff'; ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; var d = G.drag; ctx.fillRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); ctx.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
-    // darkness at high tide edges: vignette
-    var vg = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.4, cv.width / 2, cv.height / 2, cv.height * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,20,.45)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, cv.width, cv.height);
+    if (G.drag && !(G.drag.touch && Math.abs(G.drag.x1 - G.drag.x0) < 8 && Math.abs(G.drag.y1 - G.drag.y0) < 8)) { ctx.strokeStyle = '#fff'; ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; var d = G.drag; ctx.fillRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); ctx.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
+    if (!GLM) { var vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,20,.45)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
+    minimap(low, v);
     hud(L, low);
     if (amb) { amb.f.frequency.value = 250 + L * 0.5; amb.g.gain.value = G.muted ? 0 : 0.05 + L / 1000 * 0.07; }
     if (G.msgT > 0) G.msgT--;
+  }
+  // minimap: terrain by current tide, units, lighthouses, camera rectangle; tap/drag to move the camera
+  var mmCache = null;
+  function minimap(low, v) {
+    var w = G.w, s = Math.round(Math.min(150, Math.max(96, Math.min(W, H) * 0.26))); MM.s = s; MM.x = W - s - 8; MM.y = H < 500 || W < 700 ? 8 : H - s - 44; if (W < 700) MM.y = 8;
+    if (!mmCache) { mmCache = document.createElement('canvas'); mmCache.width = N; mmCache.height = N; }
+    var mc = mmCache.getContext('2d'), img = mc.createImageData(N, N), lv = TL.tide.level(w.tick) / 1000;
+    for (var i = 0; i < N * N; i++) { var t = M.terrain[i], r, g, b; if (t === M.LAND) { r = 70; g = 130; b = 82; } else if (t === M.SHOAL) { var f = lv; r = 200 * (1 - f) + 40 * f; g = 182 * (1 - f) + 110 * f; b = 130 * (1 - f) + 150 * f; } else { r = 12; g = 50; b = 84; } img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255; }
+    mc.putImageData(img, 0, 0);
+    ctx.save(); ctx.globalAlpha = 0.92; ctx.fillStyle = '#06141c'; ctx.fillRect(MM.x - 3, MM.y - 3, s + 6, s + 6); ctx.imageSmoothingEnabled = false; ctx.drawImage(mmCache, MM.x, MM.y, s, s); ctx.restore();
+    var k = s / N;
+    w.units.forEach(function (u) { ctx.fillStyle = u.owner ? COL.foe : COL.me; ctx.fillRect(MM.x + u.x / T * k - 1, MM.y + u.y / T * k - 1, 3, 3); });
+    w.buildings.forEach(function (b) { if (b.type !== 'light') return; ctx.fillStyle = b.owner ? COL.foe : COL.me; ctx.fillRect(MM.x + b.x / T * k - 3, MM.y + b.y / T * k - 3, 6, 6); });
+    var vw = W / v.s, vh = H / v.s; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(MM.x + (G.cam.x - vw / 2) * k, MM.y + (G.cam.y - vh / 2) * k, vw * k, vh * k);
+    ctx.strokeStyle = 'rgba(160,230,255,.5)'; ctx.strokeRect(MM.x - 3, MM.y - 3, s + 6, s + 6);
   }
   function bar(x, y, wd, f, c) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x - wd / 2, y, wd, 4); ctx.fillStyle = f > 0.5 ? '#6f6' : f > 0.25 ? '#fd4' : '#f55'; ctx.fillRect(x - wd / 2, y, wd * Math.max(0, f), 4); }
   function hud(L, low) {

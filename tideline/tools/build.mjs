@@ -9,10 +9,10 @@ const sim = order.map((f) => fs.readFileSync(path.join(root, f), 'utf8')).join('
 if (sim.includes('</script>')) throw new Error('sim source contains </script>');
 let html = fs.readFileSync(path.join(root, 'src/shell.html'), 'utf8');
 const count = (s, n) => s.split(n).length - 1;
-for (const m of ['/*SIM*/', '/*UI*/', '/*VERSION*/']) if (count(html, m) !== 1) throw new Error('marker ' + m + ' must appear once');
+for (const m of ['/*SIM*/', '/*GL*/', '/*UI*/', '/*VERSION*/']) if (count(html, m) !== 1) throw new Error('marker ' + m + ' must appear once');
 const ui = fs.readFileSync(path.join(root, 'src/ui.js'), 'utf8');
 if (ui.includes('</script>')) throw new Error('ui source contains </script>');
-html = html.replace('/*VERSION*/', () => version).replace('/*SIM*/', () => sim).replace('/*UI*/', () => ui);
+html = html.replace('/*VERSION*/', () => version).replace('/*SIM*/', () => sim).replace('/*UI*/', () => ui).replace('/*GL*/', () => fs.readFileSync(path.join(root, 'src/gl.js'), 'utf8'));
 const out = process.argv[2] || path.join(root, 'out/tideline.html');
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html);

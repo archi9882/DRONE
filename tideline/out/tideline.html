@@ -1,32 +1,33 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>潮線 Tideline</title>
 <style>
 html,body{margin:0;height:100%;background:#06141c;color:#dff;font:14px system-ui,'Noto Sans TC',sans-serif;overflow:hidden;user-select:none}
-canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}#g{display:none}#c{background:transparent}
 .pnl{position:fixed;background:rgba(6,20,30,.72);backdrop-filter:blur(4px);border:1px solid rgba(160,230,255,.25);border-radius:10px;padding:8px 12px}
 #top{left:50%;transform:translateX(-50%);top:8px;text-align:center;min-width:300px}
 #bar{height:8px;background:#0b2a3a;border-radius:4px;overflow:hidden;margin-top:6px}#h-fill{height:100%;width:0}
 #left{left:8px;top:8px}#h-pearl{font-size:20px;font-weight:700;color:#ffe9a0}
-#bot{left:50%;transform:translateX(-50%);bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
+#bot{left:50%;transform:translateX(-50%);bottom:8px;width:max-content;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
 button{font:inherit;color:#dff;background:#0f3347;border:1px solid #4fd8ff66;border-radius:8px;padding:8px 12px;cursor:pointer}
 button:hover{background:#14506e}button.off{opacity:.45}
+@media (max-width:700px){#top{top:64px;min-width:0;width:calc(100vw - 150px);left:8px;transform:none;font-size:12px;padding:6px 8px}#left{padding:6px 8px}#h-pearl{font-size:16px}button{padding:10px 10px;min-height:42px}#bot{bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}#h-msg{bottom:196px;font-size:14px;width:90vw;text-align:center}.ov h1{font-size:32px}}
 #h-msg{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;font-size:16px;text-shadow:0 1px 3px #000;pointer-events:none}
 .ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(3,12,18,.82);text-align:center;gap:10px}
 #start{display:flex}.ov h1{font-size:44px;margin:0;letter-spacing:6px}.ov p{max-width:560px;line-height:1.6;margin:4px}
 .row{display:flex;gap:10px}.small{opacity:.7;font-size:12px}#ver{position:fixed;right:8px;bottom:4px;opacity:.5;font-size:11px}
 </style></head>
-<body><canvas id="c"></canvas>
+<body><canvas id="g"></canvas><canvas id="c"></canvas>
 <div id="top" class="pnl"><div id="h-tide"></div><div id="bar"><div id="h-fill"></div></div></div>
 <div id="left" class="pnl"><div id="h-pearl"></div><div id="h-army" class="small"></div><div id="h-queue" class="small"></div></div>
-<div id="bot" class="pnl"><button id="b-crab">1 蟹甲 60</button><button id="b-skiff">2 浪板 70</button><button id="b-kite">3 風箏 80</button><button id="b-rig">R 採珠機 100</button><button id="b-amove">A 攻擊移動</button></div>
+<div id="bot" class="pnl"><button id="b-crab">1 蟹甲 60</button><button id="b-skiff">2 浪板 70</button><button id="b-kite">3 風箏 80</button><button id="b-rig">R 採珠機 100</button><button id="b-amove">A 攻擊移動</button><button id="b-all">全選</button><button id="b-stop">停止</button><button id="b-home">回基地</button></div>
 <div id="h-msg"></div>
 <div id="start" class="ov"><h1>潮 線</h1>
 <p>摧毀敵方燈塔。退潮時淺灘露出，地面單位（蟹甲）能過橋；漲潮時浪板能駛進淺灘，蟹甲被困。風箏不受潮汐影響。<br>相剋：風箏 &gt; 蟹甲 &gt; 浪板 &gt; 風箏。採珠機只在退潮時採集。</p>
 <p class="small">拖曳框選 · 右鍵移動 · A 攻擊移動 · 1/2/3 生產 · R 架採珠機（要有單位在錨點附近）· F 全選 · 空白鍵回基地 · WASD 移動鏡頭 · 滾輪縮放 · M 靜音</p>
 <div class="row"><button data-diff="easy">簡單</button><button data-diff="normal">普通</button><button data-diff="hard">困難</button></div><div class="small">原型版本：畫面與音效仍在打磨中</div></div>
 <div id="end" class="ov"><h1 id="end-t"></h1><div id="end-s"></div><button id="again">再來一局</button></div>
-<div id="ver">m3-playable</div>
+<div id="ver">m5-gl</div>
 <script>(function (g) {
   'use strict';
   const TL = (g.TL = g.TL || {});
@@ -103,7 +104,7 @@ button:hover{background:#14506e}button.off{opacity:.45}
     strip(14, 50, 14, 18, 1); strip(49, 13, 49, 45, 1);
     strip(14, 18, 32, 32, 1); strip(32, 32, 49, 45, 1);
   })();
-  const LIGHT = [{ tx: 14, ty: 50 }, { tx: 49, ty: 13 }];
+  const LIGHT = [{ tx: 20, ty: 44 }, { tx: 43, ty: 19 }]; // coastal: skiffs can siege them at high tide, crabs walk to them at low tide
   const ANCHORS = [ // index i and 5-i are mirror images
     { tx: 22, ty: 41 }, { tx: 13, ty: 36 }, { tx: 30, ty: 25 },
     { tx: 33, ty: 38 }, { tx: 50, ty: 27 }, { tx: 41, ty: 22 },
@@ -125,9 +126,9 @@ button:hover{background:#14506e}button.off{opacity:.45}
   // damage percent [attacker kind][defender kind]; 0 = cannot hit
   const MULT = [[100, 150, 0], [100, 100, 200], [150, 70, 100]];
   const BUILD_MULT = [100, 100, 60];
-  const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 1500, NODE_PEARLS = 2400;
+  const RIG_COST = 100, RIG_HP = 300, LIGHT_HP = 2200, NODE_PEARLS = 2400;
   const AGGRO = 4500, LEASH = 6500, CLAIM_R = 3500;
-  const LIGHT_ATK = { dmg: 10, range: 3000, cd: 20 };
+  const LIGHT_ATK = { dmg: 14, range: 3200, cd: 20 };
 
   function passable(cls, tile, low) {
     if (cls === 2) return true;
@@ -266,7 +267,7 @@ button:hover{background:#14506e}button.off{opacity:.45}
     const low = isLow(w.tick);
     if (low !== w.lowFlag) { w.lowFlag = low; caches.delete(w); }
     if (w.over < 0) {
-      economy(w, low); production(w); fight(w, low);
+      economy(w, low); production(w); fight(w, low); separate(w, low);
       cleanup(w);
     }
     w.tick++;
@@ -331,6 +332,36 @@ button:hover{background:#14506e}button.off{opacity:.45}
       let best = null, bd = LIGHT_ATK.range * LIGHT_ATK.range + 1;
       for (const u of foes[1 - b.owner]) { if (u.type !== undefined) continue; const d = distSq(b.x, b.y, u.x, u.y); if (d < bd || (d === bd && best && u.id < best.id)) { bd = d; best = u; } }
       if (best) { best.hp -= LIGHT_ATK.dmg; b.cd = LIGHT_ATK.cd; }
+    }
+  }
+  // Deterministic soft separation: same-layer units closer than SEP are pushed apart (integer math, index order).
+  const SEP = 800;
+  function separate(w, low) {
+    const us = w.units, n = us.length, px = new Int32Array(n), py = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = us[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = us[j];
+        if ((a.k === 2) !== (b.k === 2)) continue;
+        const dx = b.x - a.x; if (dx > SEP || dx < -SEP) continue;
+        const dy = b.y - a.y; if (dy > SEP || dy < -SEP) continue;
+        const d2 = dx * dx + dy * dy; if (d2 >= SEP * SEP) continue;
+        let sx, sy, ax, ay;
+        if (d2 === 0) { // coincident: pick a pair-specific direction so stacks fan out instead of cancelling
+          const dd = DIRS[(a.id * 31 + b.id * 17) % 8]; sx = dd[0] || 1; sy = dd[1] || 1; ax = dd[0] ? 30 : 0; ay = dd[1] ? 30 : 0;
+          if (!dd[0]) sx = 1; if (!dd[1]) sy = 1;
+        } else {
+          const dist = Math.floor(Math.sqrt(d2)), push = Math.max(1, Math.trunc((SEP - dist) / 8)), adx = Math.abs(dx), ady = Math.abs(dy), tot = adx + ady || 1;
+          sx = Math.sign(dx); sy = Math.sign(dy); ax = Math.trunc((adx * push) / tot); ay = push - ax;
+        }
+        px[i] -= sx * ax; py[i] -= sy * ay; px[j] += sx * ax; py[j] += sy * ay;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (!px[i] && !py[i]) continue;
+      const u = us[i], k = KIND[KIND_BY_ID[u.k]];
+      const nx = Math.max(0, Math.min(N * T - 1, u.x + Math.max(-60, Math.min(60, px[i])))), ny = Math.max(0, Math.min(N * T - 1, u.y + Math.max(-60, Math.min(60, py[i]))));
+      if (passable(k.cls, ((ny / T) | 0) * N + ((nx / T) | 0), low)) { u.x = nx; u.y = ny; }
     }
   }
   function acquire(u, k, list) {
@@ -523,7 +554,10 @@ button:hover{background:#14506e}button.off{opacity:.45}
   const PRESET = {
     easy:   { strat: 'crab',     every: 90, wave: 12, tideAware: false, rigs: 1 },
     normal: { strat: 'adaptive', every: 60, wave: 9,  tideAware: false, rigs: 2 },
-    hard:   { strat: 'adaptive', every: 30, wave: 7,  tideAware: true,  rigs: 3 },
+    hard:   { strat: 'adaptive', every: 30, wave: 10, tideAware: true,  rigs: 3, power: 1.1, queue: 3, patience: 5400 },
+    crab:   { strat: 'crab',  every: 60, wave: 9, tideAware: true, rigs: 2 },
+    skiff:  { strat: 'skiff', every: 60, wave: 9, tideAware: false, rigs: 2 },
+    kite:   { strat: 'kite',  every: 60, wave: 9, tideAware: false, rigs: 2 },
     lazy:   { strat: 'adaptive', every: 180, wave: 8, tideAware: true,  rigs: 2 },
   };
   function make(p, cfg, seed) {
@@ -577,16 +611,19 @@ button:hover{background:#14506e}button.off{opacity:.45}
       const big = cnt.indexOf(Math.max(...cnt));
       kind = Math.max(...cnt) === 0 ? 'crab' : ['kite', 'crab', 'skiff'][big]; // counters: kite>crab, crab>skiff, skiff>kite
     }
-    if (w.queues[p].length < 2 && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
+    if (w.queues[p].length < (c.queue || 2) && w.pearls[p] >= m.KIND[kind].cost) send({ type: 'train', kind });
 
     // 4. attack waves
     const army = mine.filter((u) => u.ord !== 1);
     const needLow = c.tideAware && army.some((u) => u.k === 0);
-    if (!threat.length && el && army.length >= c.wave && (!needLow || low)) {
-      if (!bot.attacking) { send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
+    // hard bots only attack when their army outweighs what they can see of the enemy's (cost-weighted)
+    const pw = (list) => list.reduce((a, u) => a + m.KIND[m.KIND_BY_ID[u.k]].cost * (u.hp / m.KIND[m.KIND_BY_ID[u.k]].hp), 0);
+    const strongEnough = !c.power || pw(army) >= pw(theirs) * c.power || w.tick - (bot.lastAtk || 0) > c.patience;
+    if (!threat.length && el && army.length >= c.wave && (!needLow || low) && strongEnough) {
+      if (!bot.attacking) { bot.lastAtk = w.tick; send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y }); bot.attacking = true; }
     }
-    if (bot.attacking && army.length < Math.max(2, c.wave >> 1)) {
-      bot.attacking = false;
+    if (bot.attacking && (army.length < Math.max(2, c.wave >> 1) || (c.power && pw(army) < pw(theirs) * 0.6))) {
+      bot.attacking = false; bot.lastAtk = w.tick;
       if (mine.length) send({ type: 'amove', ids: mine.map((u) => u.id), x: hx, y: hy });
     }
     if (bot.attacking && el && (w.tick % (c.every * 4) === 0)) send({ type: 'amove', ids: army.map((u) => u.id), x: el.x, y: el.y });
@@ -594,12 +631,137 @@ button:hover{background:#14506e}button.off{opacity:.45}
   TL.bot = { PRESET, make, think };
 })(globalThis);
 </script>
+<script>// WebGL2 world renderer: water/terrain shader, instanced units, additive beams and sparks.
+// Purely cosmetic: reads sim state, never writes it.
+(function () {
+  'use strict';
+  var VS_Q = '#version 300 es\nin vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }';
+  var FS_WORLD = '#version 300 es\nprecision highp float;\nuniform sampler2D H; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float tide; uniform float time; out vec4 o;\n' +
+  'float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }\n' +
+  'float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }\n' +
+  'float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=.5; } return s; }\n' +
+  'float hgt(vec2 wp){ vec2 uv=wp/64.; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return 0.; return texture(H,uv).r; }\n' +
+  'void main(){\n' +
+  '  vec2 fc=vec2(gl_FragCoord.x, res.y-gl_FragCoord.y); vec2 wp=(fc-res*.5)/sc+cam;\n' +
+  '  float h=hgt(wp); float wl=mix(.28,.66,tide); float depth=wl-h;\n' +
+  '  vec2 e=vec2(.35,0.); vec3 col; float t=time;\n' +
+  '  if(depth>0.){\n' +
+  '    vec2 q=wp*1.3; float w1=fbm(q+vec2(t*.15,t*.1)), w2=fbm(q*1.7-vec2(t*.12,-t*.18));\n' +
+  '    float wv=w1*.6+w2*.4; vec3 deepc=vec3(.02,.15,.28), shal=vec3(.12,.58,.66);\n' +
+  '    float d=smoothstep(0.,.55,depth); col=mix(shal,deepc,d);\n' +
+  '    col+=vec3(.05,.12,.12)*smoothstep(.45,.75,wv)*(1.-d*.6);\n' +
+  '    vec2 g=vec2(fbm((wp+e.xy)*1.3+vec2(t*.15,t*.1))-fbm((wp-e.xy)*1.3+vec2(t*.15,t*.1)), fbm((wp+e.yx)*1.3+vec2(t*.15,t*.1))-fbm((wp-e.yx)*1.3+vec2(t*.15,t*.1)));\n' +
+  '    vec3 n=normalize(vec3(-g*2.2,1.)); vec3 L=normalize(vec3(-.4,-.5,.8)); float sp=pow(max(dot(reflect(-L,n),vec3(0,0,1)),0.),48.); col+=vec3(.9,.95,1.)*sp*.22*(1.-d*.5);\n' +
+  '    float foam=smoothstep(.09,0.,depth)*(.55+.45*sin(t*1.6+h*60.+wv*6.)); col=mix(col,vec3(.95,.98,1.),clamp(foam,0.,1.)*.8);\n' +
+  '    float caustic=pow(noise(wp*2.4+vec2(t*.2,-t*.15)),3.)*(1.-d)*.22; col+=caustic;\n' +
+  '  } else {\n' +
+  '    float up=-depth; float det=fbm(wp*2.2); vec3 sand=vec3(.84,.76,.55)*(.9+.2*det), wet=vec3(.55,.48,.34);\n' +
+  '    vec3 grass=mix(vec3(.22,.46,.26),vec3(.32,.55,.30),det); vec3 rock=vec3(.42,.44,.40);\n' +
+  '    float landness=smoothstep(.58,.9,h); col=mix(sand,grass,landness); col=mix(col,rock,smoothstep(.8,1.,fbm(wp*.7+3.))*landness*.6);\n' +
+  '    col=mix(wet,col,smoothstep(0.,.12,up));\n' +
+  '    float hs=(hgt(wp+vec2(-.4,-.4))-hgt(wp+vec2(.4,.4))); col*=1.+hs*1.6;\n' +
+  '    col*=.92+.16*noise(wp*9.);\n' +
+  '  }\n' +
+  '  vec2 uvs=gl_FragCoord.xy/res; float vg=smoothstep(1.15,.35,length((uvs-.5)*vec2(1.,1.1))); col*=mix(.55,1.,vg);\n' +
+  '  col=mix(col,col*vec3(.85,.92,1.1),1.-tide*.0);\n' +
+  '  o=vec4(pow(col,vec3(.95)),1.); }';
+  var VS_U = '#version 300 es\nin vec2 q; in vec2 pos; in vec4 a; in vec2 b; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float shadow; out vec2 v; flat out vec4 fa; flat out vec2 fb;\n' +
+  'void main(){ float ang=a.w; float c=cos(ang), s=sin(ang); float size=1.7; vec2 r=vec2(q.x*c-q.y*s, q.x*s+q.y*c); v=q; fa=a; fb=b;\n' +
+  '  vec2 wp=pos+r*size*.5+ (shadow>.5? vec2(.12,.18):vec2(0.)) + (a.x>1.5? vec2(0.,-.35):vec2(0.)) ;\n' +
+  '  if(shadow>.5 && a.x>1.5) wp=pos+r*size*.5+vec2(.3,.55);\n' +
+  '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
+  var FS_U = '#version 300 es\nprecision highp float;\nin vec2 v; flat in vec4 fa; flat in vec2 fb; uniform float shadow; out vec4 o;\n' +
+  'float sdHex(vec2 p,float r){ vec2 k=vec2(-.866,.5); p=abs(p); p-=2.*min(dot(k,p),0.)*k; p-=vec2(clamp(p.x,-.5*r*1.1547,.5*r*1.1547),r); return length(p)*sign(p.y); }\n' +
+  'float sdTri(vec2 p){ p.x=abs(p.x); vec2 a=p-vec2(0.,0.)+vec2(0.,0.); float d1=dot(p-vec2(.0,-.75),normalize(vec2(1.,.55))) ; return max(max(p.x*0.62+p.y*0.5-.38, -p.y-.55), -1e3); }\n' +
+  'void main(){ vec2 p=v*1.15; float kind=fa.x; float d;\n' +
+  '  if(kind<.5) d=length(p)-.52+ (abs(p.x)+abs(p.y)*.58>.7?.0:.0); else if(kind<1.5){ vec2 q=vec2(p.y,-p.x); q.x=abs(q.x); d=max(q.x*.7+q.y*.5-.42, -q.y-.55);} else d=(abs(p.x)*.8+abs(p.y)*.55)-.5;\n' +
+  '  if(kind<.5){ vec2 a=abs(p); d=max(a.x*.866+a.y*.5, a.y)-.5; }\n' +
+  '  if(shadow>.5){ float s=smoothstep(.12,-.1,d); o=vec4(0.,0.,0.,s*.28); return; }\n' +
+  '  vec3 team=fa.y<.5? vec3(.25,.85,1.):vec3(1.,.33,.33); float fill=smoothstep(.02,-.02,d); float rim=smoothstep(.08,0.,abs(d+.04));\n' +
+  '  vec3 col=team*(.6+.5*(1.-length(p)))+vec3(.35)*rim; col=mix(col,vec3(.03,.08,.12),smoothstep(-.08,0.,d)*.9*fill);\n' +
+  '  float glow=smoothstep(.55,0.,d)*.35; vec3 gc=team*glow; float a=max(fill,glow*.9);\n' +
+  '  if(fb.x>.5){ col*=.7; a*=.75; }\n' +
+  '  o=vec4(col*fill+gc*(1.-fill), a); }';
+  var VS_B = '#version 300 es\nin vec2 q; in vec4 seg; in vec4 colr; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float width; out vec2 v; out vec4 cc;\n' +
+  'void main(){ vec2 d=seg.zw-seg.xy; float L=length(d)+1e-4; vec2 dir=d/L, nor=vec2(-dir.y,dir.x); float wd=width*colr.a; vec2 wp=seg.xy+dir*(q.x*(L+wd)-wd*.5)+nor*q.y*wd; v=q; cc=colr;\n' +
+  '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
+  var FS_B = '#version 300 es\nprecision highp float;\nin vec2 v; in vec4 cc; out vec4 o; void main(){ float k=1.-abs(v.y); float g=k*k; float e=smoothstep(0.,.1,v.x)*smoothstep(1.,.9,v.x); o=vec4(cc.rgb*g*e*1.4,g*e); }';
+
+  function sh(gl, t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+  function prog(gl, vs, fs) { var p = gl.createProgram(); gl.attachShader(p, sh(gl, gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl, gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+
+  function init(canvas, M) {
+    var gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) return null;
+    var N = M.N, S = 128, hd = new Uint8Array(S * S), tmp = new Float32Array(S * S), i, x, y;
+    var HV = [0, 0.5, 1];
+    for (y = 0; y < S; y++) for (x = 0; x < S; x++) tmp[y * S + x] = HV[M.terrain[((y / 2) | 0) * N + ((x / 2) | 0)]];
+    for (var pass = 0; pass < 3; pass++) { // blur so coastlines are smooth
+      var nx = new Float32Array(S * S);
+      for (y = 0; y < S; y++) for (x = 0; x < S; x++) { var s = 0, c = 0; for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) { var X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= S || Y >= S) continue; s += tmp[Y * S + X]; c++; } nx[y * S + x] = s / c; }
+      tmp = nx;
+    }
+    for (i = 0; i < S * S; i++) hd[i] = Math.max(0, Math.min(255, Math.round(tmp[i] * 255)));
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, S, S, 0, gl.RED, gl.UNSIGNED_BYTE, hd);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    var pw = prog(gl, VS_Q, FS_WORLD), pu = prog(gl, VS_U, FS_U), pb = prog(gl, VS_B, FS_B);
+    var quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var uq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    var ub = gl.createBuffer(), bb = gl.createBuffer();
+    function loc(p, n) { return gl.getAttribLocation(p, n); }
+    function uni(p, n) { return gl.getUniformLocation(p, n); }
+
+    function draw(st) { // st: {W,H,dpr,cx,cy,sc,tide,time,units:Float32Array(n*7),n,beams:Float32Array(m*8),m}
+      var pxW = Math.round(st.W * st.dpr), pxH = Math.round(st.H * st.dpr);
+      if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+      gl.viewport(0, 0, pxW, pxH); gl.disable(gl.BLEND);
+      var res = [pxW, pxH], sc = st.sc * st.dpr;
+      gl.useProgram(pw); gl.bindBuffer(gl.ARRAY_BUFFER, quad); var l = loc(pw, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(uni(pw, 'H'), 0);
+      gl.uniform2f(uni(pw, 'res'), res[0], res[1]); gl.uniform2f(uni(pw, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pw, 'sc'), sc); gl.uniform1f(uni(pw, 'tide'), st.tide); gl.uniform1f(uni(pw, 'time'), st.time);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.enable(gl.BLEND);
+      if (st.n) { // units: shadow pass then body pass
+        gl.useProgram(pu); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, st.units.subarray(0, st.n * 7), gl.DYNAMIC_DRAW);
+        gl.uniform2f(uni(pu, 'res'), res[0], res[1]); gl.uniform2f(uni(pu, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pu, 'sc'), sc);
+        gl.bindBuffer(gl.ARRAY_BUFFER, uq); var lq = loc(pu, 'q'); gl.enableVertexAttribArray(lq); gl.vertexAttribPointer(lq, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(lq, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, ub);
+        var lp = loc(pu, 'pos'), la = loc(pu, 'a'), lb = loc(pu, 'b');
+        gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(lp, 1);
+        // a = (kind, team, hp, angle) reads floats 2..5 ; b = (flags, unused)
+        gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 28, 8); gl.vertexAttribDivisor(la, 1);
+        gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 2, gl.FLOAT, false, 28, 20); gl.vertexAttribDivisor(lb, 1);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(uni(pu, 'shadow'), 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.n);
+        gl.uniform1f(uni(pu, 'shadow'), 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.n);
+        gl.vertexAttribDivisor(lp, 0); gl.vertexAttribDivisor(la, 0); gl.vertexAttribDivisor(lb, 0);
+      }
+      if (st.m) { // additive beams / sparks
+        gl.useProgram(pb); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, st.beams.subarray(0, st.m * 8), gl.DYNAMIC_DRAW);
+        gl.uniform2f(uni(pb, 'res'), res[0], res[1]); gl.uniform2f(uni(pb, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pb, 'sc'), sc); gl.uniform1f(uni(pb, 'width'), 0.28);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bq); var q2 = loc(pb, 'q'); gl.enableVertexAttribArray(q2); gl.vertexAttribPointer(q2, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(q2, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bb); var sg = loc(pb, 'seg'), cl = loc(pb, 'colr');
+        gl.enableVertexAttribArray(sg); gl.vertexAttribPointer(sg, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(sg, 1);
+        gl.enableVertexAttribArray(cl); gl.vertexAttribPointer(cl, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(cl, 1);
+        gl.blendFunc(gl.ONE, gl.ONE); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.m);
+        gl.vertexAttribDivisor(sg, 0); gl.vertexAttribDivisor(cl, 0);
+      }
+    }
+    return { draw: draw, gl: gl };
+  }
+  window.TLGL = { init: init };
+})();
+</script>
 <script>(function () {
   'use strict';
   var M = TL.match, N = M.N, T = M.T, HZ = 30, DT = 1000 / HZ;
   var cv = document.getElementById('c'), ctx = cv.getContext('2d');
   var $ = function (id) { return document.getElementById(id); };
-  var G = { w: null, bots: null, diff: 'normal', sel: {}, mode: '', msg: '', msgT: 0, fx: [], acc: 0, last: 0, cam: { x: 32, y: 32, z: 1 }, keys: {}, drag: null, speed: 1, muted: false, started: false, seed: 1 };
+  var W = innerWidth, H = innerHeight, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var G = { gl: null, ptrs: {}, pinch: null, w: null, bots: null, diff: 'normal', sel: {}, mode: '', msg: '', msgT: 0, fx: [], acc: 0, last: 0, cam: { x: 32, y: 32, z: 1 }, keys: {}, drag: null, speed: 1, muted: false, started: false, seed: 1 };
   var COL = { me: '#4fd8ff', foe: '#ff5a5a' };
 
   // ---------- audio (procedural) ----------
@@ -651,7 +813,7 @@ button:hover{background:#14506e}button.off{opacity:.45}
   })();
 
   // ---------- helpers ----------
-  function view() { var s = Math.min(cv.width, cv.height - 0) / N * G.cam.z; return { s: s, ox: cv.width / 2 - G.cam.x * s, oy: cv.height / 2 - G.cam.y * s }; }
+  function view() { var s = Math.min(W, H) / N * G.cam.z; return { s: s, ox: W / 2 - G.cam.x * s, oy: H / 2 - G.cam.y * s }; }
   function toScr(mx, my) { var v = view(); return [v.ox + mx / T * v.s, v.oy + my / T * v.s]; }
   function toMap(sx, sy) { var v = view(); return [(sx - v.ox) / v.s * T, (sy - v.oy) / v.s * T]; }
   function say(t) { G.msg = t; G.msgT = 90; }
@@ -660,28 +822,62 @@ button:hover{background:#14506e}button.off{opacity:.45}
   function cmd(c) { c.src = 'player'; c.p = 0; TL.sim.enqueue(G.w, c); }
 
   // ---------- input ----------
-  function pos(e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+  function pos(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
   cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  var MM = { x: 0, y: 0, s: 128 };
+  function inMini(p) { return p[0] >= MM.x && p[0] <= MM.x + MM.s && p[1] >= MM.y && p[1] <= MM.y + MM.s; }
+  function miniTo(p) { G.cam.x = (p[0] - MM.x) / MM.s * N; G.cam.y = (p[1] - MM.y) / MM.s * N; }
+  function ptrCount() { return Object.keys(G.ptrs).length; }
   cv.addEventListener('pointerdown', function (e) {
     audio(); if (!G.started || G.w.over >= 0) return;
-    var p = pos(e), m = toMap(p[0], p[1]);
+    var p = pos(e), m = toMap(p[0], p[1]); G.ptrs[e.pointerId] = { x: p[0], y: p[1], t: e.timeStamp };
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    if (inMini(p)) { G.mini = e.pointerId; miniTo(p); return; }
+    if (e.pointerType === 'touch') {
+      if (ptrCount() >= 2) { G.drag = null; var ks = Object.keys(G.ptrs), A = G.ptrs[ks[0]], B = G.ptrs[ks[1]]; G.pinch = { d: Math.hypot(A.x - B.x, A.y - B.y), z: G.cam.z, mx: (A.x + B.x) / 2, my: (A.y + B.y) / 2, cx: G.cam.x, cy: G.cam.y }; return; }
+      G.tapStart = { x: p[0], y: p[1], t: e.timeStamp };
+      if (G.mode === 'build') { G.mode = ''; claimAt(m); return; }
+      if (G.mode === 'amove') { order(m, true); G.mode = ''; return; }
+      G.drag = { x0: p[0], y0: p[1], x1: p[0], y1: p[1], touch: true }; return;
+    }
     if (e.button === 2) { order(m, G.mode === 'amove'); G.mode = ''; return; }
     if (G.mode === 'build') { G.mode = ''; claimAt(m); return; }
     if (G.mode === 'amove') { order(m, true); G.mode = ''; return; }
     G.drag = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
   });
-  cv.addEventListener('pointermove', function (e) { if (G.drag) { var p = pos(e); G.drag.x1 = p[0]; G.drag.y1 = p[1]; } G.mouse = pos(e); });
-  addEventListener('pointerup', function (e) {
-    if (!G.drag) return; var d = G.drag; G.drag = null;
-    var x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
-    var click = (x1 - x0) < 6 && (y1 - y0) < 6; if (!e.shiftKey) G.sel = {}; var n = 0;
-    myUnits().forEach(function (u) {
-      var s = toScr(u.x, u.y);
-      var hit = click ? (Math.abs(s[0] - d.x0) < 14 && Math.abs(s[1] - d.y0) < 14) : (s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1);
-      if (hit) { G.sel[u.id] = 1; n++; }
-    });
-    if (n) SFX.click();
+  cv.addEventListener('pointermove', function (e) {
+    var p = pos(e); G.mouse = p;
+    if (G.ptrs[e.pointerId]) { G.ptrs[e.pointerId].x = p[0]; G.ptrs[e.pointerId].y = p[1]; }
+    if (G.mini === e.pointerId) { miniTo(p); return; }
+    if (G.pinch && ptrCount() >= 2) {
+      var ks = Object.keys(G.ptrs), A = G.ptrs[ks[0]], B = G.ptrs[ks[1]], d = Math.hypot(A.x - B.x, A.y - B.y), pc = G.pinch;
+      G.cam.z = Math.max(1, Math.min(3, pc.z * d / Math.max(1, pc.d)));
+      var sc = Math.min(W, H) / N * G.cam.z; G.cam.x = pc.cx - ((A.x + B.x) / 2 - pc.mx) / sc; G.cam.y = pc.cy - ((A.y + B.y) / 2 - pc.my) / sc; return;
+    }
+    if (G.drag) { G.drag.x1 = p[0]; G.drag.y1 = p[1]; }
   });
+  function endPtr(e) {
+    var had = G.ptrs[e.pointerId]; delete G.ptrs[e.pointerId];
+    if (G.mini === e.pointerId) { G.mini = null; return; }
+    if (G.pinch) { if (ptrCount() < 2) G.pinch = null; G.drag = null; return; }
+    if (!G.drag || !had) return; var d = G.drag; G.drag = null;
+    var x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+    var click = (x1 - x0) < 8 && (y1 - y0) < 8, n = 0, touchTap = d.touch && click;
+    var picked = {};
+    myUnits().forEach(function (u) {
+      var s = toScr(u.x, u.y), r = d.touch ? 22 : 14;
+      var hit = click ? (Math.abs(s[0] - d.x0) < r && Math.abs(s[1] - d.y0) < r) : (s[0] >= x0 && s[0] <= x1 && s[1] >= y0 && s[1] <= y1);
+      if (hit) { picked[u.id] = 1; n++; }
+    });
+    if (touchTap && !n) { // tap on empty ground with a selection = move order (attack-move via the A button)
+      if (selIds().length) order(toMap(d.x0, d.y0), false); return;
+    }
+    if (!e.shiftKey && !(d.touch && click && n && G.sel[Object.keys(picked)[0]] === 1 && false)) G.sel = {};
+    for (var id in picked) G.sel[id] = 1;
+    if (n) SFX.click();
+  }
+  addEventListener('pointerup', endPtr);
+  addEventListener('pointercancel', function (e) { delete G.ptrs[e.pointerId]; G.drag = null; G.pinch = null; G.mini = null; });
   cv.addEventListener('wheel', function (e) { e.preventDefault(); G.cam.z = Math.max(1, Math.min(3, G.cam.z * (e.deltaY < 0 ? 1.1 : 0.9))); }, { passive: false });
   addEventListener('keydown', function (e) {
     audio(); G.keys[e.key.toLowerCase()] = 1; var k = e.key.toLowerCase();
@@ -722,6 +918,9 @@ button:hover{background:#14506e}button.off{opacity:.45}
   ['crab', 'skiff', 'kite'].forEach(function (k) { $('b-' + k).addEventListener('click', function () { audio(); trainKind(k); }); });
   $('b-rig').addEventListener('click', function () { audio(); G.mode = 'build'; say('點選珍珠錨點（需要有我方單位在附近）'); });
   $('b-amove').addEventListener('click', function () { audio(); G.mode = 'amove'; say('點選攻擊移動的目標'); });
+  $('b-all').addEventListener('click', function () { audio(); G.sel = {}; myUnits().forEach(function (u) { G.sel[u.id] = 1; }); SFX.click(); });
+  $('b-stop').addEventListener('click', function () { audio(); var ids = selIds(); if (ids.length) cmd({ type: 'stop', ids: ids }); SFX.click(); });
+  $('b-home').addEventListener('click', function () { audio(); var l = M.LIGHT[0]; G.cam.x = l.tx; G.cam.y = l.ty; SFX.click(); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-diff]'), function (b) {
     b.addEventListener('click', function () { audio(); start(b.getAttribute('data-diff')); });
   });
@@ -732,6 +931,8 @@ button:hover{background:#14506e}button.off{opacity:.45}
     G.w = TL.sim.create(G.seed, { match: true }); G.bots = [TL.bot.make(1, diff, G.seed)];
     G.sel = {}; G.fx = []; G.acc = 0; G.last = 0; G.started = true; G.endShown = false; G.prevLow = M.isLow(0);
     G.cam = { x: M.LIGHT[0].tx, y: M.LIGHT[0].ty, z: 1.4 };
+    if (!G.glTried) { G.glTried = true; if (!/[?&]r=2d/.test(location.search) && window.TLGL) { try { G.gl = TLGL.init($('g'), M); } catch (e) { G.gl = null; console.warn('webgl2 init failed, using canvas2d', e); } } }
+    $('g').style.display = G.gl ? 'block' : 'none';
     $('start').style.display = 'none'; SFX.spawn(); say('目標：摧毀敵方燈塔。注意右上的潮汐倒數');
     G.prevCd = {}; G.prevHp = {};
   }
@@ -744,7 +945,7 @@ button:hover{background:#14506e}button.off{opacity:.45}
       var pc = G.prevCd[u.id];
       if (pc !== undefined && u.cd > pc) {
         var tg = u.tgt ? (byId[u.tgt] || w.buildings.filter(function (b) { return b.id === u.tgt; })[0]) : null;
-        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me }); if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](); }
+        if (tg) { G.fx.push({ t: 0, k: 'shot', x: u.x, y: u.y, x2: tg.x, y2: tg.y, c: u.owner ? COL.foe : COL.me, u: u.owner, kd: u.k }); if (u.owner === 0 || Math.random() < 0.3) SFX['shot' + u.k](); }
       }
       G.prevCd[u.id] = u.cd;
       var ph = G.prevHp[u.id]; if (ph !== undefined && u.hp < ph) G.fx.push({ t: 0, k: 'hit', x: u.x, y: u.y });
@@ -755,35 +956,64 @@ button:hover{background:#14506e}button.off{opacity:.45}
   }
 
   // ---------- render ----------
+  // Adaptive quality: if frames are slow, lower the WebGL render scale; if still slow, fall back to Canvas 2D.
+  function adapt(ts) {
+    if (!G.gl || !G.started) return;
+    var a = G.ad || (G.ad = { last: ts, n: 0, sum: 0 }), d = ts - a.last; a.last = ts; if (d > 400) return;
+    a.sum += d; a.n++;
+    if (a.n >= 45) {
+      var avg = a.sum / a.n; a.n = 0; a.sum = 0; G.fps = Math.round(1000 / avg);
+      if (avg > 40) { if ((G.glScale || 1) > 0.5) G.glScale = Math.max(0.5, (G.glScale || 1) - 0.25); else if (avg > 70) { G.gl = null; $('g').style.display = 'none'; console.warn('too slow: falling back to canvas2d'); } }
+    }
+  }
   function frame(ts) {
     requestAnimationFrame(frame);
-    if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
-    if (!G.w) { ctx.fillStyle = '#06141c'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
+    if (W !== innerWidth || H !== innerHeight || cv.width !== Math.round(W * DPR)) { W = innerWidth; H = innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (!G.w) { ctx.fillStyle = '#06141c'; ctx.fillRect(0, 0, W, H); return; }
+    adapt(ts);
     if (!G.last) G.last = ts; var dt = Math.min(ts - G.last, 250); G.last = ts;
     if (G.started) {
       G.acc += dt * G.speed;
       while (G.acc >= DT && G.w.over < 0) { G.bots.forEach(function (b) { TL.bot.think(G.w, b); }); TL.sim.step(G.w); observe(); G.acc -= DT; }
       if (G.acc > DT) G.acc = 0;
     }
-    var sp = 0.35 * dt / 16 * 1; if (G.keys['arrowleft'] || G.keys['q']) G.cam.x -= sp; if (G.keys['arrowright'] || G.keys['d']) G.cam.x += sp; if (G.keys['arrowup'] || G.keys['w']) G.cam.y -= sp; if (G.keys['arrowdown'] || G.keys['x']) G.cam.y += sp;
+    var sp = 0.35 * dt / 16 * 1 / Math.max(1, G.cam.z); if (G.keys['arrowleft'] || G.keys['q']) G.cam.x -= sp; if (G.keys['arrowright'] || G.keys['d']) G.cam.x += sp; if (G.keys['arrowup'] || G.keys['w']) G.cam.y -= sp; if (G.keys['arrowdown'] || G.keys['x']) G.cam.y += sp;
     draw(ts);
     if (G.w.over >= 0 && !G.endShown) { G.endShown = true; var won = G.w.winner === 0; won ? SFX.win() : SFX.lose(); SFX.boom(); $('end-t').textContent = won ? '勝利' : '敗北'; $('end-s').textContent = '對戰 ' + (G.w.over / 1800).toFixed(1) + ' 分鐘 · 難度 ' + G.diff; $('end').style.display = 'flex'; }
   }
+  var ANG = {}, PREV = {};
+  function glState(ts, L) {
+    var w = G.w, v = view(), n = 0, us = w.units, buf = G.ubuf || (G.ubuf = new Float32Array(400 * 7)), i;
+    for (i = 0; i < us.length && n < 400; i++) {
+      var u = us[i], pv = PREV[u.id];
+      if (pv && (pv[0] !== u.x || pv[1] !== u.y)) { var dx = u.x - pv[0], dy = u.y - pv[1]; if (dx * dx + dy * dy > 4) ANG[u.id] = Math.atan2(dy, dx); }
+      PREV[u.id] = [u.x, u.y];
+      var cl = M.KIND[M.KIND_BY_ID[u.k]].cls, ok = M.passable(cl, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), M.isLow(w.tick));
+      var o = n * 7; buf[o] = u.x / T; buf[o + 1] = u.y / T; buf[o + 2] = u.k; buf[o + 3] = u.owner; buf[o + 4] = u.hp / M.KIND[M.KIND_BY_ID[u.k]].hp; buf[o + 5] = ANG[u.id] || (u.owner ? 3.14 : 0); buf[o + 6] = ok ? 0 : 1; n++;
+    }
+    var bm = G.bbuf || (G.bbuf = new Float32Array(300 * 8)), m = 0;
+    for (i = 0; i < G.fx.length && m < 300; i++) {
+      var f = G.fx[i], o2 = m * 8;
+      if (f.k === 'shot') { var life = 1 - f.t / 8; bm[o2] = f.x / T; bm[o2 + 1] = f.y / T; bm[o2 + 2] = f.x2 / T; bm[o2 + 3] = f.y2 / T; var cc = f.u ? [1, .35, .25] : [.3, .85, 1]; if (f.kd === 2) cc = f.u ? [1, .6, .3] : [.6, 1, .9]; bm[o2 + 4] = cc[0] * life; bm[o2 + 5] = cc[1] * life; bm[o2 + 6] = cc[2] * life; bm[o2 + 7] = 0.6 + life * 0.6; m++; }
+      else if (f.k === 'hit') { var l2 = 1 - f.t / 8, px = f.x / T, py = f.y / T; bm[o2] = px - 0.2; bm[o2 + 1] = py; bm[o2 + 2] = px + 0.2; bm[o2 + 3] = py; bm[o2 + 4] = l2; bm[o2 + 5] = l2 * .9; bm[o2 + 6] = l2 * .6; bm[o2 + 7] = 1 + (1 - l2) * 2; m++; }
+    }
+    return { W: W, H: H, dpr: DPR * (G.glScale || 1), cx: G.cam.x, cy: G.cam.y, sc: v.s, tide: L / 1000, time: ts / 1000, units: buf, n: n, beams: bm, m: m };
+  }
   function draw(ts) {
-    var w = G.w, v = view(), L = TL.tide.level(w.tick), low = M.isLow(w.tick);
+    var w = G.w, v = view(), L = TL.tide.level(w.tick), low = M.isLow(w.tick), k = L / 1000, GLM = !!G.gl;
+    if (GLM) { ctx.clearRect(0, 0, W, H); var t0 = performance.now(); G.gl.draw(glState(ts, L)); G.glMs = performance.now() - t0; }
+    else {
     // deep water
-    var g = ctx.createLinearGradient(0, 0, 0, cv.height); var k = L / 1000;
+    var g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgb(' + (10 + k * 6 | 0) + ',' + (60 + k * 30 | 0) + ',' + (96 + k * 30 | 0) + ')'); g.addColorStop(1, 'rgb(' + (6 + k * 4 | 0) + ',' + (40 + k * 24 | 0) + ',' + (72 + k * 24 | 0) + ')');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.globalAlpha = 0.07; ctx.strokeStyle = '#bff'; ctx.lineWidth = 1;
-    for (var i = 0; i < 40; i++) { var yy = (i * 53 + ts * 0.02 * (1 + (i % 3))) % (cv.height + 40) - 20; ctx.beginPath(); for (var x = 0; x <= cv.width; x += 24) ctx.lineTo(x, yy + Math.sin(x * 0.02 + ts * 0.002 + i) * 4); ctx.stroke(); } ctx.restore();
-    // islands + shoals
+    for (var i = 0; i < 40; i++) { var yy = (i * 53 + ts * 0.02 * (1 + (i % 3))) % (H + 40) - 20; ctx.beginPath(); for (var x = 0; x <= W; x += 24) ctx.lineTo(x, yy + Math.sin(x * 0.02 + ts * 0.002 + i) * 4); ctx.stroke(); } ctx.restore();
     ctx.imageSmoothingEnabled = false; ctx.drawImage(terr, v.ox, v.oy, N * v.s, N * v.s);
-    // tide overlay on shoal tiles
     var a = 0.15 + k * 0.78; ctx.fillStyle = 'rgba(' + (24 + k * 10 | 0) + ',' + (92 + k * 30 | 0) + ',' + (130 + k * 20 | 0) + ',' + a.toFixed(3) + ')';
     for (var ty = 0; ty < N; ty++) for (var tx = 0; tx < N; tx++) if (M.terrain[ty * N + tx] === M.SHOAL) ctx.fillRect(v.ox + tx * v.s - 0.5, v.oy + ty * v.s - 0.5, v.s + 1, v.s + 1);
-    // foam line at land edge
-    ctx.strokeStyle = 'rgba(255,255,255,' + (0.15 + 0.15 * Math.sin(ts * 0.003)) + ')'; ctx.lineWidth = 1;
+    }
     // anchors / nodes
     M.ANCHORS.forEach(function (an, i) {
       var s = toScr(an.tx * T + 500, an.ty * T + 500), n = w.nodes[i], r = v.s * 0.5;
@@ -799,7 +1029,7 @@ button:hover{background:#14506e}button.off{opacity:.45}
         ctx.fillStyle = '#e8e4da'; ctx.beginPath(); ctx.moveTo(s[0] - r * 0.5, s[1] + r * 0.6); ctx.lineTo(s[0] - r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.28, s[1] - r); ctx.lineTo(s[0] + r * 0.5, s[1] + r * 0.6); ctx.fill();
         ctx.fillStyle = c; ctx.fillRect(s[0] - r * 0.4, s[1] - r * 0.2, r * 0.8, r * 0.28); ctx.fillStyle = '#fff6a0'; ctx.fillRect(s[0] - r * 0.22, s[1] - r * 1.22, r * 0.44, r * 0.26);
         var ang = ts * 0.002 * (b.owner ? -1 : 1); ctx.fillStyle = 'rgba(255,246,160,.18)'; ctx.beginPath(); ctx.moveTo(s[0], s[1] - r * 1.1); ctx.arc(s[0], s[1] - r * 1.1, r * 3, ang, ang + 0.5); ctx.fill();
-        bar(s[0], s[1] - r * 1.5, r * 1.4, b.hp / 1500, c);
+        bar(s[0], s[1] - r * 1.5, r * 1.4, b.hp / 2200, c);
       } else {
         var rr = v.s * 0.38; ctx.fillStyle = '#2b3a48'; ctx.fillRect(s[0] - rr, s[1] - rr, rr * 2, rr * 2); ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(s[0] - rr, s[1] - rr, rr * 2, rr * 2);
         if (w.tick < b.ready) { ctx.fillStyle = '#fff8'; ctx.fillRect(s[0] - rr, s[1] + rr + 2, rr * 2 * (1 - (b.ready - w.tick) / 90), 3); }
@@ -807,18 +1037,20 @@ button:hover{background:#14506e}button.off{opacity:.45}
         if (b.hp < 300) bar(s[0], s[1] - rr - 6, rr * 2, b.hp / 300, c);
       }
     });
-    // units
+    // units (2D fallback draws bodies; GL mode draws them in the shader and the overlay only adds bars/selection)
     var order = w.units.slice().sort(function (p, q) { return (p.k === 2) - (q.k === 2) || p.y - q.y; });
     order.forEach(function (u) {
       var s = toScr(u.x, u.y), c = u.owner ? COL.foe : COL.me, r = v.s * 0.3, fly = u.k === 2 ? -v.s * 0.35 : 0;
       var tileOk = M.passable(M.KIND[M.KIND_BY_ID[u.k]].cls, Math.min(N - 1, Math.max(0, (u.y / T) | 0)) * N + Math.min(N - 1, Math.max(0, (u.x / T) | 0)), low);
-      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s[0], s[1] + r * 0.6, r * 0.9, r * 0.4, 0, 0, 7); ctx.fill();
-      ctx.save(); ctx.translate(s[0], s[1] + fly); if (!tileOk) ctx.globalAlpha = 0.6 + 0.2 * Math.sin(ts * 0.01);
-      ctx.fillStyle = c; ctx.strokeStyle = '#0a1a24'; ctx.lineWidth = 1.5; ctx.beginPath();
-      if (u.k === 0) { for (var j = 0; j < 6; j++) { var a2 = j / 6 * 6.283; ctx.lineTo(Math.cos(a2) * r * 1.1, Math.sin(a2) * r * 1.1); } }
-      else if (u.k === 1) { ctx.moveTo(r * 1.3, 0); ctx.lineTo(-r, r * 0.8); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r, -r * 0.8); }
-      else { ctx.moveTo(0, -r * 1.2); ctx.lineTo(r * 0.9, 0); ctx.lineTo(0, r * 1.2); ctx.lineTo(-r * 0.9, 0); }
-      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      if (!GLM) {
+        ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(s[0], s[1] + r * 0.6, r * 0.9, r * 0.4, 0, 0, 7); ctx.fill();
+        ctx.save(); ctx.translate(s[0], s[1] + fly); if (!tileOk) ctx.globalAlpha = 0.6 + 0.2 * Math.sin(ts * 0.01);
+        ctx.fillStyle = c; ctx.strokeStyle = '#0a1a24'; ctx.lineWidth = 1.5; ctx.beginPath();
+        if (u.k === 0) { for (var j = 0; j < 6; j++) { var a2 = j / 6 * 6.283; ctx.lineTo(Math.cos(a2) * r * 1.1, Math.sin(a2) * r * 1.1); } }
+        else if (u.k === 1) { ctx.moveTo(r * 1.3, 0); ctx.lineTo(-r, r * 0.8); ctx.lineTo(-r * 0.5, 0); ctx.lineTo(-r, -r * 0.8); }
+        else { ctx.moveTo(0, -r * 1.2); ctx.lineTo(r * 0.9, 0); ctx.lineTo(0, r * 1.2); ctx.lineTo(-r * 0.9, 0); }
+        ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      }
       if (G.sel[u.id]) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s[0], s[1] + fly, r * 1.6, 0, 7); ctx.stroke(); }
       var mx = M.KIND[M.KIND_BY_ID[u.k]].hp; if (u.hp < mx) bar(s[0], s[1] + fly - r * 1.6, r * 2.2, u.hp / mx, c);
     });
@@ -826,16 +1058,31 @@ button:hover{background:#14506e}button.off{opacity:.45}
     G.fx = G.fx.filter(function (f) { f.t++; return f.t < (f.k === 'ping' ? 24 : 8); });
     G.fx.forEach(function (f) {
       var s = toScr(f.x, f.y);
-      if (f.k === 'shot') { var s2 = toScr(f.x2, f.y2); ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke(); ctx.globalAlpha = 1; }
-      else if (f.k === 'hit') { ctx.fillStyle = '#fff'; ctx.globalAlpha = 1 - f.t / 8; ctx.beginPath(); ctx.arc(s[0], s[1], 3 + f.t, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      if (f.k === 'shot') { if (GLM) return; var s2 = toScr(f.x2, f.y2); ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 8; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s2[0], s2[1]); ctx.stroke(); ctx.globalAlpha = 1; }
+      else if (f.k === 'hit') { if (GLM) return; ctx.fillStyle = '#fff'; ctx.globalAlpha = 1 - f.t / 8; ctx.beginPath(); ctx.arc(s[0], s[1], 3 + f.t, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
       else { ctx.strokeStyle = f.c; ctx.globalAlpha = 1 - f.t / 24; ctx.beginPath(); ctx.arc(s[0], s[1], 4 + f.t, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
     });
-    if (G.drag) { ctx.strokeStyle = '#fff'; ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; var d = G.drag; ctx.fillRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); ctx.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
-    // darkness at high tide edges: vignette
-    var vg = ctx.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.4, cv.width / 2, cv.height / 2, cv.height * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,20,.45)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, cv.width, cv.height);
+    if (G.drag && !(G.drag.touch && Math.abs(G.drag.x1 - G.drag.x0) < 8 && Math.abs(G.drag.y1 - G.drag.y0) < 8)) { ctx.strokeStyle = '#fff'; ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; var d = G.drag; ctx.fillRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); ctx.strokeRect(d.x0, d.y0, d.x1 - d.x0, d.y1 - d.y0); }
+    if (!GLM) { var vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,10,20,.45)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H); }
+    minimap(low, v);
     hud(L, low);
     if (amb) { amb.f.frequency.value = 250 + L * 0.5; amb.g.gain.value = G.muted ? 0 : 0.05 + L / 1000 * 0.07; }
     if (G.msgT > 0) G.msgT--;
+  }
+  // minimap: terrain by current tide, units, lighthouses, camera rectangle; tap/drag to move the camera
+  var mmCache = null;
+  function minimap(low, v) {
+    var w = G.w, s = Math.round(Math.min(150, Math.max(96, Math.min(W, H) * 0.26))); MM.s = s; MM.x = W - s - 8; MM.y = H < 500 || W < 700 ? 8 : H - s - 44; if (W < 700) MM.y = 8;
+    if (!mmCache) { mmCache = document.createElement('canvas'); mmCache.width = N; mmCache.height = N; }
+    var mc = mmCache.getContext('2d'), img = mc.createImageData(N, N), lv = TL.tide.level(w.tick) / 1000;
+    for (var i = 0; i < N * N; i++) { var t = M.terrain[i], r, g, b; if (t === M.LAND) { r = 70; g = 130; b = 82; } else if (t === M.SHOAL) { var f = lv; r = 200 * (1 - f) + 40 * f; g = 182 * (1 - f) + 110 * f; b = 130 * (1 - f) + 150 * f; } else { r = 12; g = 50; b = 84; } img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255; }
+    mc.putImageData(img, 0, 0);
+    ctx.save(); ctx.globalAlpha = 0.92; ctx.fillStyle = '#06141c'; ctx.fillRect(MM.x - 3, MM.y - 3, s + 6, s + 6); ctx.imageSmoothingEnabled = false; ctx.drawImage(mmCache, MM.x, MM.y, s, s); ctx.restore();
+    var k = s / N;
+    w.units.forEach(function (u) { ctx.fillStyle = u.owner ? COL.foe : COL.me; ctx.fillRect(MM.x + u.x / T * k - 1, MM.y + u.y / T * k - 1, 3, 3); });
+    w.buildings.forEach(function (b) { if (b.type !== 'light') return; ctx.fillStyle = b.owner ? COL.foe : COL.me; ctx.fillRect(MM.x + b.x / T * k - 3, MM.y + b.y / T * k - 3, 6, 6); });
+    var vw = W / v.s, vh = H / v.s; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(MM.x + (G.cam.x - vw / 2) * k, MM.y + (G.cam.y - vh / 2) * k, vw * k, vh * k);
+    ctx.strokeStyle = 'rgba(160,230,255,.5)'; ctx.strokeRect(MM.x - 3, MM.y - 3, s + 6, s + 6);
   }
   function bar(x, y, wd, f, c) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(x - wd / 2, y, wd, 4); ctx.fillStyle = f > 0.5 ? '#6f6' : f > 0.25 ? '#fd4' : '#f55'; ctx.fillRect(x - wd / 2, y, wd * Math.max(0, f), 4); }
   function hud(L, low) {

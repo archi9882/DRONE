@@ -1,0 +1,123 @@
+// WebGL2 world renderer: water/terrain shader, instanced units, additive beams and sparks.
+// Purely cosmetic: reads sim state, never writes it.
+(function () {
+  'use strict';
+  var VS_Q = '#version 300 es\nin vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }';
+  var FS_WORLD = '#version 300 es\nprecision highp float;\nuniform sampler2D H; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float tide; uniform float time; out vec4 o;\n' +
+  'float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }\n' +
+  'float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }\n' +
+  'float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p*=2.03; a*=.5; } return s; }\n' +
+  'float hgt(vec2 wp){ vec2 uv=wp/64.; if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) return 0.; return texture(H,uv).r; }\n' +
+  'void main(){\n' +
+  '  vec2 fc=vec2(gl_FragCoord.x, res.y-gl_FragCoord.y); vec2 wp=(fc-res*.5)/sc+cam;\n' +
+  '  float h=hgt(wp); float wl=mix(.28,.66,tide); float depth=wl-h;\n' +
+  '  vec2 e=vec2(.35,0.); vec3 col; float t=time;\n' +
+  '  if(depth>0.){\n' +
+  '    vec2 q=wp*1.3; float w1=fbm(q+vec2(t*.15,t*.1)), w2=fbm(q*1.7-vec2(t*.12,-t*.18));\n' +
+  '    float wv=w1*.6+w2*.4; vec3 deepc=vec3(.02,.15,.28), shal=vec3(.12,.58,.66);\n' +
+  '    float d=smoothstep(0.,.55,depth); col=mix(shal,deepc,d);\n' +
+  '    col+=vec3(.05,.12,.12)*smoothstep(.45,.75,wv)*(1.-d*.6);\n' +
+  '    vec2 g=vec2(fbm((wp+e.xy)*1.3+vec2(t*.15,t*.1))-fbm((wp-e.xy)*1.3+vec2(t*.15,t*.1)), fbm((wp+e.yx)*1.3+vec2(t*.15,t*.1))-fbm((wp-e.yx)*1.3+vec2(t*.15,t*.1)));\n' +
+  '    vec3 n=normalize(vec3(-g*2.2,1.)); vec3 L=normalize(vec3(-.4,-.5,.8)); float sp=pow(max(dot(reflect(-L,n),vec3(0,0,1)),0.),48.); col+=vec3(.9,.95,1.)*sp*.22*(1.-d*.5);\n' +
+  '    float foam=smoothstep(.09,0.,depth)*(.55+.45*sin(t*1.6+h*60.+wv*6.)); col=mix(col,vec3(.95,.98,1.),clamp(foam,0.,1.)*.8);\n' +
+  '    float caustic=pow(noise(wp*2.4+vec2(t*.2,-t*.15)),3.)*(1.-d)*.22; col+=caustic;\n' +
+  '  } else {\n' +
+  '    float up=-depth; float det=fbm(wp*2.2); vec3 sand=vec3(.84,.76,.55)*(.9+.2*det), wet=vec3(.55,.48,.34);\n' +
+  '    vec3 grass=mix(vec3(.22,.46,.26),vec3(.32,.55,.30),det); vec3 rock=vec3(.42,.44,.40);\n' +
+  '    float landness=smoothstep(.58,.9,h); col=mix(sand,grass,landness); col=mix(col,rock,smoothstep(.8,1.,fbm(wp*.7+3.))*landness*.6);\n' +
+  '    col=mix(wet,col,smoothstep(0.,.12,up));\n' +
+  '    float hs=(hgt(wp+vec2(-.4,-.4))-hgt(wp+vec2(.4,.4))); col*=1.+hs*1.6;\n' +
+  '    col*=.92+.16*noise(wp*9.);\n' +
+  '  }\n' +
+  '  vec2 uvs=gl_FragCoord.xy/res; float vg=smoothstep(1.15,.35,length((uvs-.5)*vec2(1.,1.1))); col*=mix(.55,1.,vg);\n' +
+  '  col=mix(col,col*vec3(.85,.92,1.1),1.-tide*.0);\n' +
+  '  o=vec4(pow(col,vec3(.95)),1.); }';
+  var VS_U = '#version 300 es\nin vec2 q; in vec2 pos; in vec4 a; in vec2 b; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float shadow; out vec2 v; flat out vec4 fa; flat out vec2 fb;\n' +
+  'void main(){ float ang=a.w; float c=cos(ang), s=sin(ang); float size=1.7; vec2 r=vec2(q.x*c-q.y*s, q.x*s+q.y*c); v=q; fa=a; fb=b;\n' +
+  '  vec2 wp=pos+r*size*.5+ (shadow>.5? vec2(.12,.18):vec2(0.)) + (a.x>1.5? vec2(0.,-.35):vec2(0.)) ;\n' +
+  '  if(shadow>.5 && a.x>1.5) wp=pos+r*size*.5+vec2(.3,.55);\n' +
+  '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
+  var FS_U = '#version 300 es\nprecision highp float;\nin vec2 v; flat in vec4 fa; flat in vec2 fb; uniform float shadow; out vec4 o;\n' +
+  'float sdHex(vec2 p,float r){ vec2 k=vec2(-.866,.5); p=abs(p); p-=2.*min(dot(k,p),0.)*k; p-=vec2(clamp(p.x,-.5*r*1.1547,.5*r*1.1547),r); return length(p)*sign(p.y); }\n' +
+  'float sdTri(vec2 p){ p.x=abs(p.x); vec2 a=p-vec2(0.,0.)+vec2(0.,0.); float d1=dot(p-vec2(.0,-.75),normalize(vec2(1.,.55))) ; return max(max(p.x*0.62+p.y*0.5-.38, -p.y-.55), -1e3); }\n' +
+  'void main(){ vec2 p=v*1.15; float kind=fa.x; float d;\n' +
+  '  if(kind<.5) d=length(p)-.52+ (abs(p.x)+abs(p.y)*.58>.7?.0:.0); else if(kind<1.5){ vec2 q=vec2(p.y,-p.x); q.x=abs(q.x); d=max(q.x*.7+q.y*.5-.42, -q.y-.55);} else d=(abs(p.x)*.8+abs(p.y)*.55)-.5;\n' +
+  '  if(kind<.5){ vec2 a=abs(p); d=max(a.x*.866+a.y*.5, a.y)-.5; }\n' +
+  '  if(shadow>.5){ float s=smoothstep(.12,-.1,d); o=vec4(0.,0.,0.,s*.28); return; }\n' +
+  '  vec3 team=fa.y<.5? vec3(.25,.85,1.):vec3(1.,.33,.33); float fill=smoothstep(.02,-.02,d); float rim=smoothstep(.08,0.,abs(d+.04));\n' +
+  '  vec3 col=team*(.6+.5*(1.-length(p)))+vec3(.35)*rim; col=mix(col,vec3(.03,.08,.12),smoothstep(-.08,0.,d)*.9*fill);\n' +
+  '  float glow=smoothstep(.55,0.,d)*.35; vec3 gc=team*glow; float a=max(fill,glow*.9);\n' +
+  '  if(fb.x>.5){ col*=.7; a*=.75; }\n' +
+  '  o=vec4(col*fill+gc*(1.-fill), a); }';
+  var VS_B = '#version 300 es\nin vec2 q; in vec4 seg; in vec4 colr; uniform vec2 res; uniform vec2 cam; uniform float sc; uniform float width; out vec2 v; out vec4 cc;\n' +
+  'void main(){ vec2 d=seg.zw-seg.xy; float L=length(d)+1e-4; vec2 dir=d/L, nor=vec2(-dir.y,dir.x); float wd=width*colr.a; vec2 wp=seg.xy+dir*(q.x*(L+wd)-wd*.5)+nor*q.y*wd; v=q; cc=colr;\n' +
+  '  vec2 px=(wp-cam)*sc+res*.5; gl_Position=vec4(px.x/res.x*2.-1., 1.-px.y/res.y*2., 0., 1.); }';
+  var FS_B = '#version 300 es\nprecision highp float;\nin vec2 v; in vec4 cc; out vec4 o; void main(){ float k=1.-abs(v.y); float g=k*k; float e=smoothstep(0.,.1,v.x)*smoothstep(1.,.9,v.x); o=vec4(cc.rgb*g*e*1.4,g*e); }';
+
+  function sh(gl, t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
+  function prog(gl, vs, fs) { var p = gl.createProgram(); gl.attachShader(p, sh(gl, gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl, gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; }
+
+  function init(canvas, M) {
+    var gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) return null;
+    var N = M.N, S = 128, hd = new Uint8Array(S * S), tmp = new Float32Array(S * S), i, x, y;
+    var HV = [0, 0.5, 1];
+    for (y = 0; y < S; y++) for (x = 0; x < S; x++) tmp[y * S + x] = HV[M.terrain[((y / 2) | 0) * N + ((x / 2) | 0)]];
+    for (var pass = 0; pass < 3; pass++) { // blur so coastlines are smooth
+      var nx = new Float32Array(S * S);
+      for (y = 0; y < S; y++) for (x = 0; x < S; x++) { var s = 0, c = 0; for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) { var X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= S || Y >= S) continue; s += tmp[Y * S + X]; c++; } nx[y * S + x] = s / c; }
+      tmp = nx;
+    }
+    for (i = 0; i < S * S; i++) hd[i] = Math.max(0, Math.min(255, Math.round(tmp[i] * 255)));
+    var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, S, S, 0, gl.RED, gl.UNSIGNED_BYTE, hd);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    var pw = prog(gl, VS_Q, FS_WORLD), pu = prog(gl, VS_U, FS_U), pb = prog(gl, VS_B, FS_B);
+    var quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var uq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    var bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    var ub = gl.createBuffer(), bb = gl.createBuffer();
+    function loc(p, n) { return gl.getAttribLocation(p, n); }
+    function uni(p, n) { return gl.getUniformLocation(p, n); }
+
+    function draw(st) { // st: {W,H,dpr,cx,cy,sc,tide,time,units:Float32Array(n*7),n,beams:Float32Array(m*8),m}
+      var pxW = Math.round(st.W * st.dpr), pxH = Math.round(st.H * st.dpr);
+      if (canvas.width !== pxW || canvas.height !== pxH) { canvas.width = pxW; canvas.height = pxH; }
+      gl.viewport(0, 0, pxW, pxH); gl.disable(gl.BLEND);
+      var res = [pxW, pxH], sc = st.sc * st.dpr;
+      gl.useProgram(pw); gl.bindBuffer(gl.ARRAY_BUFFER, quad); var l = loc(pw, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(uni(pw, 'H'), 0);
+      gl.uniform2f(uni(pw, 'res'), res[0], res[1]); gl.uniform2f(uni(pw, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pw, 'sc'), sc); gl.uniform1f(uni(pw, 'tide'), st.tide); gl.uniform1f(uni(pw, 'time'), st.time);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.enable(gl.BLEND);
+      if (st.n) { // units: shadow pass then body pass
+        gl.useProgram(pu); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, st.units.subarray(0, st.n * 7), gl.DYNAMIC_DRAW);
+        gl.uniform2f(uni(pu, 'res'), res[0], res[1]); gl.uniform2f(uni(pu, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pu, 'sc'), sc);
+        gl.bindBuffer(gl.ARRAY_BUFFER, uq); var lq = loc(pu, 'q'); gl.enableVertexAttribArray(lq); gl.vertexAttribPointer(lq, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(lq, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, ub);
+        var lp = loc(pu, 'pos'), la = loc(pu, 'a'), lb = loc(pu, 'b');
+        gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 28, 0); gl.vertexAttribDivisor(lp, 1);
+        // a = (kind, team, hp, angle) reads floats 2..5 ; b = (flags, unused)
+        gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 28, 8); gl.vertexAttribDivisor(la, 1);
+        gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 2, gl.FLOAT, false, 28, 20); gl.vertexAttribDivisor(lb, 1);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(uni(pu, 'shadow'), 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.n);
+        gl.uniform1f(uni(pu, 'shadow'), 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.n);
+        gl.vertexAttribDivisor(lp, 0); gl.vertexAttribDivisor(la, 0); gl.vertexAttribDivisor(lb, 0);
+      }
+      if (st.m) { // additive beams / sparks
+        gl.useProgram(pb); gl.bindBuffer(gl.ARRAY_BUFFER, bb); gl.bufferData(gl.ARRAY_BUFFER, st.beams.subarray(0, st.m * 8), gl.DYNAMIC_DRAW);
+        gl.uniform2f(uni(pb, 'res'), res[0], res[1]); gl.uniform2f(uni(pb, 'cam'), st.cx, st.cy); gl.uniform1f(uni(pb, 'sc'), sc); gl.uniform1f(uni(pb, 'width'), 0.28);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bq); var q2 = loc(pb, 'q'); gl.enableVertexAttribArray(q2); gl.vertexAttribPointer(q2, 2, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(q2, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, bb); var sg = loc(pb, 'seg'), cl = loc(pb, 'colr');
+        gl.enableVertexAttribArray(sg); gl.vertexAttribPointer(sg, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(sg, 1);
+        gl.enableVertexAttribArray(cl); gl.vertexAttribPointer(cl, 4, gl.FLOAT, false, 32, 16); gl.vertexAttribDivisor(cl, 1);
+        gl.blendFunc(gl.ONE, gl.ONE); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.m);
+        gl.vertexAttribDivisor(sg, 0); gl.vertexAttribDivisor(cl, 0);
+      }
+    }
+    return { draw: draw, gl: gl };
+  }
+  window.TLGL = { init: init };
+})();

@@ -1,25 +1,26 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>潮線 Tideline</title>
 <style>
 html,body{margin:0;height:100%;background:#06141c;color:#dff;font:14px system-ui,'Noto Sans TC',sans-serif;overflow:hidden;user-select:none}
-canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}#g{display:none}#c{background:transparent}
 .pnl{position:fixed;background:rgba(6,20,30,.72);backdrop-filter:blur(4px);border:1px solid rgba(160,230,255,.25);border-radius:10px;padding:8px 12px}
 #top{left:50%;transform:translateX(-50%);top:8px;text-align:center;min-width:300px}
 #bar{height:8px;background:#0b2a3a;border-radius:4px;overflow:hidden;margin-top:6px}#h-fill{height:100%;width:0}
 #left{left:8px;top:8px}#h-pearl{font-size:20px;font-weight:700;color:#ffe9a0}
-#bot{left:50%;transform:translateX(-50%);bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
+#bot{left:50%;transform:translateX(-50%);bottom:8px;width:max-content;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:96vw}
 button{font:inherit;color:#dff;background:#0f3347;border:1px solid #4fd8ff66;border-radius:8px;padding:8px 12px;cursor:pointer}
 button:hover{background:#14506e}button.off{opacity:.45}
+@media (max-width:700px){#top{top:64px;min-width:0;width:calc(100vw - 150px);left:8px;transform:none;font-size:12px;padding:6px 8px}#left{padding:6px 8px}#h-pearl{font-size:16px}button{padding:10px 10px;min-height:42px}#bot{bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}#h-msg{bottom:196px;font-size:14px;width:90vw;text-align:center}.ov h1{font-size:32px}}
 #h-msg{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;font-size:16px;text-shadow:0 1px 3px #000;pointer-events:none}
 .ov{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(3,12,18,.82);text-align:center;gap:10px}
 #start{display:flex}.ov h1{font-size:44px;margin:0;letter-spacing:6px}.ov p{max-width:560px;line-height:1.6;margin:4px}
 .row{display:flex;gap:10px}.small{opacity:.7;font-size:12px}#ver{position:fixed;right:8px;bottom:4px;opacity:.5;font-size:11px}
 </style></head>
-<body><canvas id="c"></canvas>
+<body><canvas id="g"></canvas><canvas id="c"></canvas>
 <div id="top" class="pnl"><div id="h-tide"></div><div id="bar"><div id="h-fill"></div></div></div>
 <div id="left" class="pnl"><div id="h-pearl"></div><div id="h-army" class="small"></div><div id="h-queue" class="small"></div></div>
-<div id="bot" class="pnl"><button id="b-crab">1 蟹甲 60</button><button id="b-skiff">2 浪板 70</button><button id="b-kite">3 風箏 80</button><button id="b-rig">R 採珠機 100</button><button id="b-amove">A 攻擊移動</button></div>
+<div id="bot" class="pnl"><button id="b-crab">1 蟹甲 60</button><button id="b-skiff">2 浪板 70</button><button id="b-kite">3 風箏 80</button><button id="b-rig">R 採珠機 100</button><button id="b-amove">A 攻擊移動</button><button id="b-all">全選</button><button id="b-stop">停止</button><button id="b-home">回基地</button></div>
 <div id="h-msg"></div>
 <div id="start" class="ov"><h1>潮 線</h1>
 <p>摧毀敵方燈塔。退潮時淺灘露出，地面單位（蟹甲）能過橋；漲潮時浪板能駛進淺灘，蟹甲被困。風箏不受潮汐影響。<br>相剋：風箏 &gt; 蟹甲 &gt; 浪板 &gt; 風箏。採珠機只在退潮時採集。</p>
@@ -28,5 +29,6 @@ button:hover{background:#14506e}button.off{opacity:.45}
 <div id="end" class="ov"><h1 id="end-t"></h1><div id="end-s"></div><button id="again">再來一局</button></div>
 <div id="ver">/*VERSION*/</div>
 <script>/*SIM*/</script>
+<script>/*GL*/</script>
 <script>/*UI*/</script>
 </body></html>
