@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tideline (M0 skeleton)</title>
+<style>html,body{margin:0;background:#06141c;color:#bfe;font:14px system-ui;height:100%}canvas{display:block;width:100%;height:100%}#hud{position:fixed;left:8px;top:8px}</style></head>
+<body><canvas id="c"></canvas><div id="hud"></div>
+<script>(function (g) {
+  'use strict';
+  const TL = (g.TL = g.TL || {});
+  // mulberry32: state is a single uint32, so it serializes exactly.
+  function make(seed) {
+    return { s: seed >>> 0 };
+  }
+  function next(r) {
+    r.s = (r.s + 0x6d2b79f5) >>> 0;
+    let t = r.s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0);
+  }
+  // integer in [0, n)
+  function int(r, n) {
+    return next(r) % n;
+  }
+  TL.rng = { make, next, int };
+})(globalThis);
+
+(function (g) {
+  'use strict';
+  const TL = (g.TL = g.TL || {});
+  const PERIOD = 2700; // ticks, 90 s at 30 Hz. Mirrors spec/acceptance.json.
+  // Pure function of tick: triangle wave, integer 0..1000. 1000 = high tide.
+  function level(tick) {
+    const p = tick % PERIOD;
+    const half = PERIOD / 2;
+    const d = p < half ? p : PERIOD - p;
+    return Math.floor((d * 1000) / half);
+  }
+  // Ticks until the level next crosses the threshold in the given direction.
+  function ticksUntil(tick, rising) {
+    const target = rising ? 500 : 500;
+    for (let i = 1; i <= PERIOD; i++) {
+      const a = level(tick + i - 1), b = level(tick + i);
+      if (rising ? a < target && b >= target : a >= target && b < target) return i;
+    }
+    return -1;
+  }
+  TL.tide = { PERIOD, level, ticksUntil, HIGH: 500 };
+})(globalThis);
+
+(function (g) {
+  'use strict';
+  const TL = (g.TL = g.TL || {});
+  const SCHEMA = 1;
+  const MAP_W = 64000, MAP_H = 64000; // milli-units, integers only
+  const SRC_PRIO = { script: 1, ai: 2, player: 3 };
+  const LOCK_TICKS = 30; // a higher-priority order blocks lower ones for 1 s
+  const UNIT_KINDS = {
+    crab: { speed: 120, hp: 100 },
+    skiff: { speed: 220, hp: 60 },
+    kite: { speed: 180, hp: 40 },
+  };
+
+  function create(seed, opts) {
+    opts = opts || {};
+    const w = {
+      schema: SCHEMA, seed: seed >>> 0, tick: 0,
+      rng: TL.rng.make(seed), nextId: 1,
+      units: [], spawned: 0, dead: 0, cmdLog: [], queue: [],
+    };
+    const n = opts.units === undefined ? 24 : opts.units;
+    for (let i = 0; i < n; i++) {
+      const kinds = Object.keys(UNIT_KINDS);
+      spawn(w, kinds[TL.rng.int(w.rng, kinds.length)], TL.rng.int(w.rng, MAP_W), TL.rng.int(w.rng, MAP_H), i % 2);
+    }
+    return w;
+  }
+
+  function spawn(w, kind, x, y, owner) {
+    const k = UNIT_KINDS[kind];
+    const u = { id: w.nextId++, kind, owner, x, y, hp: k.hp, tx: x, ty: y, prio: 0, lockUntil: 0 };
+    w.units.push(u);
+    w.spawned++;
+    return u;
+  }
+
+  // All commands, from every source, enter here. Applied at the start of the next tick.
+  function enqueue(w, cmd) {
+    w.queue.push({ t: w.tick, src: cmd.src, type: cmd.type, ids: cmd.ids.slice(), x: cmd.x | 0, y: cmd.y | 0 });
+  }
+
+  function applyCmd(w, c) {
+    const p = SRC_PRIO[c.src] || 0;
+    for (const id of c.ids) {
+      const u = w.units.find((q) => q.id === id);
+      if (!u) continue;
+      if (p < u.prio && w.tick < u.lockUntil) continue; // arbitration: higher source holds the lock
+      if (c.type === 'move') {
+        u.tx = Math.max(0, Math.min(MAP_W, c.x));
+        u.ty = Math.max(0, Math.min(MAP_H, c.y));
+        u.prio = p;
+        u.lockUntil = w.tick + LOCK_TICKS;
+      }
+    }
+  }
+
+  function step(w) {
+    for (const c of w.queue) { w.cmdLog.push(c); applyCmd(w, c); }
+    w.queue.length = 0;
+    for (const u of w.units) {
+      const sp = UNIT_KINDS[u.kind].speed;
+      const dx = u.tx - u.x, dy = u.ty - u.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= sp * sp) { u.x = u.tx; u.y = u.ty; }
+      else {
+        const d = Math.floor(Math.sqrt(d2));
+        u.x += Math.trunc((dx * sp) / d);
+        u.y += Math.trunc((dy * sp) / d);
+      }
+    }
+    w.tick++;
+  }
+
+  // FNV-1a over a fixed field order. Never uses object key order.
+  function hash(w) {
+    let h = 0x811c9dc5;
+    const mix = (v) => { h ^= v & 0xffffffff; h = Math.imul(h, 0x01000193) >>> 0; };
+    mix(w.tick); mix(w.rng.s); mix(w.nextId); mix(w.spawned); mix(w.dead);
+    for (const u of w.units) { mix(u.id); mix(u.owner); mix(u.x); mix(u.y); mix(u.hp); mix(u.tx); mix(u.ty); mix(u.prio); mix(u.lockUntil); }
+    return h >>> 0;
+  }
+
+  function snapshot(w) { return JSON.stringify(w); }
+  function restore(s) {
+    const w = JSON.parse(s);
+    if (w.schema !== SCHEMA) throw new Error('unsupported schema ' + w.schema);
+    return w;
+  }
+
+  // Replay = seed + options + command log. Commands are re-fed at their recorded tick.
+  function replay(seed, opts, log, ticks) {
+    const w = create(seed, opts);
+    let i = 0;
+    while (w.tick < ticks) {
+      while (i < log.length && log[i].t === w.tick) { enqueue(w, log[i]); i++; }
+      step(w);
+    }
+    return w;
+  }
+
+  function checkInvariants(w) {
+    const bad = [];
+    for (const u of w.units) {
+      if (!Number.isInteger(u.x) || !Number.isInteger(u.y)) bad.push('non-integer pos ' + u.id);
+      if (u.x < 0 || u.y < 0 || u.x > MAP_W || u.y > MAP_H) bad.push('out of map ' + u.id);
+      if (u.hp < 0) bad.push('negative hp ' + u.id);
+    }
+    if (w.units.length !== w.spawned - w.dead) bad.push('unit count mismatch');
+    const L = TL.tide.level(w.tick);
+    if (L !== TL.tide.level(w.tick + TL.tide.PERIOD)) bad.push('tide not periodic');
+    return bad;
+  }
+
+  TL.sim = { SCHEMA, MAP_W, MAP_H, UNIT_KINDS, create, spawn, enqueue, step, hash, snapshot, restore, replay, checkInvariants };
+})(globalThis);
+</script>
+<script>
+(function(){
+  'use strict';
+  var BUILD='m0';
+  var HZ=30, DT=1000/HZ;
+  var w=TL.sim.create(1), acc=0, last=0;
+  var cv=document.getElementById('c'), ctx=cv.getContext('2d'), hud=document.getElementById('hud');
+  function resize(){cv.width=innerWidth;cv.height=innerHeight}
+  addEventListener('resize',resize);resize();
+  cv.addEventListener('pointerdown',function(e){
+    var x=Math.floor(e.clientX/cv.width*TL.sim.MAP_W), y=Math.floor(e.clientY/cv.height*TL.sim.MAP_H);
+    TL.sim.enqueue(w,{src:'player',type:'move',ids:w.units.filter(function(u){return u.owner===0}).map(function(u){return u.id}),x:x,y:y});
+  });
+  // Simulation advances only in fixed steps; rendering never touches sim state.
+  function frame(t){
+    if(!last)last=t; acc+=Math.min(t-last,250); last=t;
+    while(acc>=DT){TL.sim.step(w);acc-=DT}
+    var L=TL.tide.level(w.tick);
+    ctx.fillStyle='rgb('+(8+L/40|0)+','+(40+L/8|0)+','+(60+L/6|0)+')';ctx.fillRect(0,0,cv.width,cv.height);
+    for(var i=0;i<w.units.length;i++){var u=w.units[i];
+      ctx.fillStyle=u.owner?'#f66':'#6cf';ctx.fillRect(u.x/TL.sim.MAP_W*cv.width-4,u.y/TL.sim.MAP_H*cv.height-4,8,8)}
+    hud.textContent='Tideline '+BUILD+' · tick '+w.tick+' · tide '+L+'/1000 · hash '+TL.sim.hash(w).toString(16);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__tl={world:function(){return w},step:function(n){while(n--)TL.sim.step(w)}};
+})();
+</script></body></html>
