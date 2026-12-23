@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "note": "Frozen acceptance criteria. Change only in a commit whose message starts with 'spec:' and touches nothing else.",
+  "M0": {
+    "determinism": {"seeds": [1, 7, 12345], "runs_per_seed": 3, "ticks": 6000, "rule": "all hashes for a seed identical"},
+    "replay": {"rule": "re-running recorded command log reproduces the final hash"},
+    "snapshot": {"rule": "snapshot at mid-run, restore, continue: final hash equals uninterrupted run"},
+    "fuzz": {"ticks": 10000, "rule": "random commands never throw; invariants hold every 50 ticks"},
+    "invariants": ["no NaN or non-integer positions", "positions inside map", "unit count = spawned - dead", "tide level is a pure function of tick", "no unit obeys a lower-priority source over a higher one within lock window"],
+    "build": {"rule": "two builds are byte-identical; output script passes syntax check"}
+  },
+  "tide": {"period_ticks": 2700, "tick_hz": 30, "note": "90 s cycle at 30 ticks/s; level 0..1000, 1000 = high tide"},
+  "experience_targets": {
+    "match_length_minutes_median": [8, 14],
+    "max_match_minutes": 25,
+    "lazy_bot_commands_per_min_max": 20,
+    "strategy_winrate_range": [0.35, 0.65],
+    "first_command_seconds_max": 10
+  }
+}
